@@ -50,6 +50,8 @@ export interface SheetRow {
   cells: unknown[];
   /** Metadados das células (tipo/formato do Excel), na mesma ordem de `cells`. */
   meta: (CellMeta | null)[];
+  /** Identificador do lançamento no banco (FITID do OFX, Identificador do CSV), quando o arquivo traz. */
+  bankId?: string | null;
 }
 
 export interface ParsedWorkbook {

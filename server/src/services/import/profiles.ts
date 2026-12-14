@@ -18,6 +18,8 @@ interface ProfileDefinition extends FileProfile {
   csvHeaders?: string[];
   /** Mapeamento do CSV pelas posições do cabeçalho. */
   csvMapping?: ColumnMapping;
+  /** CSV: posição da coluna com o identificador do lançamento. */
+  bankIdColumn?: number;
   /** OFX: reconhecido pelo banco (BANKID/FID) ou pela instituição (ORG). */
   ofx?: { kind: 'bank' | 'credit_card'; bankIds: string[]; org: RegExp };
   /** Resumo da descrição do banco; devolve o texto original quando não reconhece o padrão. */
@@ -86,6 +88,7 @@ const PROFILES: ProfileDefinition[] = [
       category: null,
       transfer: null,
     },
+    bankIdColumn: 2,
     ofx: { kind: 'bank', bankIds: ['0260', '260'], org: /NU PAGAMENTOS/i },
     cleanDescription: cleanNubankDescription,
   },
@@ -120,6 +123,7 @@ export interface CsvProfileMatch {
   mapping: ColumnMapping;
   cleanDescription: (text: string) => string;
   combineDescription: number[] | null;
+  bankIdColumn: number | null;
 }
 
 /** Perfil pelo cabeçalho exato do CSV/planilha. */
@@ -142,6 +146,7 @@ export function detectCsvProfile(headers: string[]): CsvProfileMatch | null {
     mapping: profile.csvMapping,
     cleanDescription: profile.cleanDescription ?? ((text) => text),
     combineDescription: profile.combineDescription ?? null,
+    bankIdColumn: profile.bankIdColumn ?? null,
   };
 }
 

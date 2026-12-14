@@ -4,7 +4,7 @@ import { suggestCategory, type CategorySuggestionAlternative } from '../category
 import { normalizeName } from '../../lib/normalize';
 import { detectBillCandidates, detectCandidates } from './candidates';
 import { assertValidCategoryDecisions, buildDecisionsMap, effectiveCategoryName, effectivePaymentMethodName, lookupNames } from './decisions';
-import { fileComparable, loadDatabaseComparisons, probableDuplicateKey, transactionFingerprint } from './duplicates';
+import { fileComparable, fileDuplicateKey, loadDatabaseComparisons, probableDuplicateKey, transactionFingerprint } from './duplicates';
 import { type MappingWarning, effectiveMapping, mappingProblems } from './mapping';
 import { parseRowFields, rawMap } from './parse-row';
 import { applyTemplateMapping } from './templates';
@@ -127,8 +127,10 @@ export function previewImport(
         paymentMethod: effectivePaymentMethod,
       });
 
-      const exactDatabase = comparisons.exact.get(fingerprint);
-      const exactFile = fileExact.get(fingerprint);
+      // Cada lançamento já gravado explica uma única linha do arquivo.
+      const exactDatabase = comparisons.exact.get(fingerprint)?.shift();
+      const fileKey = fileDuplicateKey(fingerprint, row.bankId);
+      const exactFile = fileExact.get(fileKey);
       const probableDatabase = comparisons.probable.get(probableKey);
       const probableFile = fileProbable.get(probableKey);
 
@@ -158,9 +160,9 @@ export function previewImport(
         );
       }
 
-      if (!fileExact.has(fingerprint)) {
+      if (!fileExact.has(fileKey)) {
         fileExact.set(
-          fingerprint,
+          fileKey,
           fileComparable(row.rowNumber, values, {
             paymentMethod: effectivePaymentMethod,
             category: effectiveCategory,
