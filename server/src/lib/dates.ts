@@ -132,13 +132,9 @@ export function addMonthsIso(date: string, months: number): string | null {
     .padStart(2, '0')}-${targetDay.toString().padStart(2, '0')}`;
 }
 
+/** "Hoje" em São Paulo: o servidor publicado roda em UTC. */
 export function todayIso(): string {
-  const now = new Date();
-  return iso(now.getFullYear(), now.getMonth() + 1, now.getDate()).ok
-    ? `${now.getFullYear().toString().padStart(4, '0')}-${(now.getMonth() + 1)
-        .toString()
-        .padStart(2, '0')}-${now.getDate().toString().padStart(2, '0')}`
-    : '1970-01-01';
+  return todayIsoInTimeZone('America/Sao_Paulo');
 }
 
 /**

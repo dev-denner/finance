@@ -1,6 +1,7 @@
-import { and, asc, eq, gt, gte, lt, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, lt, lte, type SQL } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client';
 import { scheduledBills } from '../../db/schema';
+import { inIds } from '../../db/sql';
 import { addMonthsIso, todayIso } from '../../lib/dates';
 import { badRequest } from '../../lib/errors';
 import { normalizeName } from '../../lib/normalize';
@@ -44,7 +45,7 @@ function addDays(iso: string, days: number): string {
   ).padStart(2, '0')}`;
 }
 
-function filterConditions(options: BillListOptions): SQL[] {
+function filterConditions(db: AppDatabase, options: BillListOptions): SQL[] {
   const conditions: SQL[] = [];
   if (options.state && options.state !== 'all') {
     conditions.push(eq(scheduledBills.state, options.state));
@@ -54,7 +55,9 @@ function filterConditions(options: BillListOptions): SQL[] {
   }
   const search = options.search ? normalizeName(options.search) : '';
   if (search) {
-    conditions.push(sql`normalize_search(${scheduledBills.description}) like ${`%${search}%`}`);
+    const matches = db.select({ id: scheduledBills.id, description: scheduledBills.description }).from(scheduledBills).all()
+      .filter((row) => normalizeName(row.description).includes(search));
+    conditions.push(inIds(scheduledBills.id, matches.map((row) => row.id)));
   }
   return conditions;
 }
@@ -79,7 +82,7 @@ export function listBillsBetween(
   ensureAllOccurrences(db, today);
   const bills = queryBills(
     db,
-    [gte(scheduledBills.dueDate, from), lte(scheduledBills.dueDate, to), ...filterConditions(options)],
+    [gte(scheduledBills.dueDate, from), lte(scheduledBills.dueDate, to), ...filterConditions(db, options)],
     today,
   );
   return { bills, summary: summarize(bills) };

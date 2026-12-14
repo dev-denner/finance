@@ -1,5 +1,6 @@
-import { and, eq, inArray, or } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import type { AppDatabase } from '../db/client';
+import { inIds } from '../db/sql';
 import {
   categories,
   paymentMethods,
@@ -66,7 +67,7 @@ function legSelect(db: TransferExecutor) {
 
 function loadLegs(db: TransferExecutor, ids: number[]): Map<number, TransferLegDto> {
   if (ids.length === 0) return new Map();
-  const rows = legSelect(db).where(inArray(transactions.id, ids)).all();
+  const rows = legSelect(db).where(inIds(transactions.id, ids)).all();
   return new Map(rows.map((row) => [row.id, row]));
 }
 
@@ -81,8 +82,8 @@ export function getTransferContext(db: AppDatabase, ids: number[]): TransferCont
     .from(transfers)
     .where(
       or(
-        inArray(transfers.outgoingTransactionId, unique),
-        inArray(transfers.incomingTransactionId, unique),
+        inIds(transfers.outgoingTransactionId, unique),
+        inIds(transfers.incomingTransactionId, unique),
       ),
     )
     .all();
@@ -138,8 +139,8 @@ export function findActiveLink(db: TransferExecutor, transactionIds: number[]) {
     .from(transfers)
     .where(
       or(
-        inArray(transfers.outgoingTransactionId, unique),
-        inArray(transfers.incomingTransactionId, unique),
+        inIds(transfers.outgoingTransactionId, unique),
+        inIds(transfers.incomingTransactionId, unique),
       ),
     )
     .all();
@@ -223,8 +224,8 @@ export function linkTransfer(db: AppDatabase, input: LinkTransferInput) {
 }
 
 export function unlinkTransfer(db: AppDatabase, transferId: number): { removed: true } {
-  const result = db.delete(transfers).where(eq(transfers.id, transferId)).run();
-  if (result.changes === 0) throw notFound('Transferência não encontrada.');
+  const removed = db.delete(transfers).where(eq(transfers.id, transferId)).returning({ id: transfers.id }).all();
+  if (removed.length === 0) throw notFound('Transferência não encontrada.');
   return { removed: true };
 }
 

@@ -3,8 +3,9 @@
  * o schema: é usado por `transactions.ts` e `transfers.ts`, que por sua vez
  * são usados pelo pagamento de contas — evitar ciclo de imports.
  */
-import { eq, inArray } from 'drizzle-orm';
+import { eq, } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client';
+import { inIds } from '../../db/sql';
 import { billPayments, scheduledBills } from '../../db/schema';
 import { conflict } from '../../lib/errors';
 
@@ -31,7 +32,7 @@ export function loadBillPaymentLinks(db: Reader, transactionIds: number[]): Map<
     })
     .from(billPayments)
     .innerJoin(scheduledBills, eq(billPayments.billId, scheduledBills.id))
-    .where(inArray(billPayments.transactionId, transactionIds))
+    .where(inIds(billPayments.transactionId, transactionIds))
     .all();
   for (const row of rows) {
     if (row.transactionId === null) continue;

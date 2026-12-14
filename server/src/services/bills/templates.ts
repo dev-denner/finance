@@ -564,9 +564,9 @@ function replaceWholeTemplate(
 export function deleteTemplate(db: AppDatabase, id: number): { removed: true; deletedOccurrences: number } {
   loadTemplateRow(db, id);
   return db.transaction((tx) => {
-    const deleted = tx.delete(scheduledBills).where(openUnpaidCondition(id)).run();
+    const deleted = tx.delete(scheduledBills).where(openUnpaidCondition(id)).returning({ id: scheduledBills.id }).all();
     tx.delete(billTemplates).where(eq(billTemplates.id, id)).run();
-    return { removed: true as const, deletedOccurrences: deleted.changes };
+    return { removed: true as const, deletedOccurrences: deleted.length };
   });
 }
 

@@ -1,5 +1,6 @@
-import { eq, inArray, isNull, or } from 'drizzle-orm';
+import { eq, isNull, or } from 'drizzle-orm';
 import type { AppDatabase } from '../db/client';
+import { inIds } from '../db/sql';
 import { transactions } from '../db/schema';
 import { extractInstallmentsFromDescription, formatInstallments } from '../lib/installments';
 import { badRequest, nowIso } from '../lib/errors';
@@ -105,7 +106,7 @@ export function applyInstallmentRecovery(
   const rows = db
     .select(SELECTION)
     .from(transactions)
-    .where(inArray(transactions.id, unique))
+    .where(inIds(transactions.id, unique))
     .all();
 
   const proposals = rows

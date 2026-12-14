@@ -1,5 +1,6 @@
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client';
+import { inIds } from '../../db/sql';
 import { formatBarcodeDigits } from '../../lib/barcode';
 import {
   billAttachments,
@@ -147,7 +148,7 @@ export function loadPayments(db: AppDatabase, billIds: number[]): Map<number, Bi
     .from(billPayments)
     .leftJoin(transactions, eq(billPayments.transactionId, transactions.id))
     .leftJoin(paymentMethods, eq(transactions.paymentMethodId, paymentMethods.id))
-    .where(inArray(billPayments.billId, billIds))
+    .where(inIds(billPayments.billId, billIds))
     .orderBy(billPayments.id)
     .all();
   const transactionIds = [...new Set(rows.map((row) => row.payment.transactionId).filter((id): id is number => id !== null))];
@@ -156,7 +157,7 @@ export function loadPayments(db: AppDatabase, billIds: number[]): Map<number, Bi
     for (const group of db
       .select({ transactionId: billPayments.transactionId, count: sql<number>`count(*)` })
       .from(billPayments)
-      .where(inArray(billPayments.transactionId, transactionIds))
+      .where(inIds(billPayments.transactionId, transactionIds))
       .groupBy(billPayments.transactionId)
       .all()) {
       if (group.transactionId !== null) groupSizes.set(group.transactionId, group.count);
@@ -194,7 +195,7 @@ export function loadAttachmentMeta(db: AppDatabase, billIds: number[]): Map<numb
       createdAt: billAttachments.createdAt,
     })
     .from(billAttachments)
-    .where(inArray(billAttachments.billId, billIds))
+    .where(inIds(billAttachments.billId, billIds))
     .orderBy(billAttachments.id)
     .all();
   for (const { billId, ...attachment } of rows) {

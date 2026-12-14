@@ -85,8 +85,9 @@ export function deleteBillAttachment(db: AppDatabase, billId: number, attachment
   const result = db
     .delete(billAttachments)
     .where(and(eq(billAttachments.id, attachmentId), eq(billAttachments.billId, billId)))
-    .run();
-  if (result.changes === 0) throw notFound('Anexo não encontrado nesta conta.');
+    .returning({ id: billAttachments.id })
+    .all();
+  if (result.length === 0) throw notFound('Anexo não encontrado nesta conta.');
   return { ok: true };
 }
 
