@@ -1,0 +1,22 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "finance",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // __dirname só aparece em caminhos do app local; no Worker não há sistema de arquivos.
+  "define": { "__dirname": "\"/\"" },
+  "assets": {
+    "directory": "../client/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "FINANCE", "class_name": "Finance" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Finance"] }],
+  "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
+  "alias": {
+    "better-sqlite3": "./worker-stubs/better-sqlite3.js",
+    "playwright-core": "./worker-stubs/playwright-core.js",
+    "@fastify/static": "./worker-stubs/fastify-static.js"
+  }
+}

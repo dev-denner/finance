@@ -22,12 +22,15 @@ export interface BuildAppOptions {
   staticDir?: string;
   /** Consulta automática aos portais da SEFAZ; padrão: `NFCE_PORTAL_QUERY_ENABLED`. */
   nfcePortalQueryEnabled?: boolean;
+  /** O Worker monta o app no escopo global e não pode esperar plugin com timer: usa 0. */
+  pluginTimeout?: number;
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: options.logger ?? false,
     bodyLimit: 25 * 1024 * 1024,
+    ...(options.pluginTimeout !== undefined && { pluginTimeout: options.pluginTimeout }),
   });
 
   await app.register(fastifyMultipart, {
@@ -86,7 +89,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       return reply.status(413).send({ error: 'Arquivo muito grande (limite de 25 MB).' });
     }
 
-    if ((error as { code?: string }).code?.startsWith('SQLITE_CONSTRAINT')) {
+    if ((error as { code?: string }).code?.startsWith('SQLITE_CONSTRAINT') || isConstraintMessage(error)) {
       return reply.status(409).send({
         error: 'A operação viola uma restrição do banco de dados.',
       });
@@ -97,4 +100,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   return app;
+}
+
+/** O SQLite do Durable Object não preenche `code`: só a mensagem (às vezes na causa) diz a restrição. */
+function isConstraintMessage(error: unknown): boolean {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if (current.message.includes('constraint failed')) return true;
+  }
+  return false;
 }

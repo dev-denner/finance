@@ -73,16 +73,49 @@ describe('token do Cloudflare Access', () => {
     expect(urls.every((url) => url === `https://${HOST}/cdn-cgi/access/certs`)).toBe(true);
   });
 
-  it('usa o cache e busca de novo quando o kid é desconhecido', async () => {
-    const using = { ...env, ACCESS_TEAM_DOMAIN: 'cache.cloudflareaccess.com' };
-    const jwt = (kid: string) => token({ iss: 'https://cache.cloudflareaccess.com' }, pair.privateKey, { kid });
-    const first = certs('k1');
-    expect(await status(request(jwt('k1')), using, first)).toBeNull();
-    expect(await status(request(jwt('k1')), using, first)).toBeNull();
-    expect(first).toHaveBeenCalledTimes(1);
-    const rotated = certs('k2');
-    expect(await status(request(jwt('k2')), using, rotated)).toBeNull();
-    expect(rotated).toHaveBeenCalledTimes(1);
+  it('usa o cache e busca de novo o kid desconhecido no máximo uma vez por minuto', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const using = { ...env, ACCESS_TEAM_DOMAIN: 'cache.cloudflareaccess.com' };
+      const jwt = (kid: string) => token({ iss: 'https://cache.cloudflareaccess.com' }, pair.privateKey, { kid });
+      const first = certs('k1');
+      expect(await status(request(jwt('k1')), using, first)).toBeNull();
+      expect(await status(request(jwt('k1')), using, first)).toBeNull();
+      expect(first).toHaveBeenCalledTimes(1);
+      const rotated = certs('k2');
+      expect(await status(request(jwt('k2')), using, rotated)).toBe(401);
+      expect(rotated).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(60_000);
+      expect(await status(request(jwt('k2')), using, rotated)).toBeNull();
+      expect(rotated).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('busca as chaves de novo depois de uma hora', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const using = { ...env, ACCESS_TEAM_DOMAIN: 'ttl.cloudflareaccess.com' };
+      const jwt = () => token({ iss: 'https://ttl.cloudflareaccess.com', exp: Math.floor(Date.now() / 1000) + 60 });
+      const fetchCerts = certs();
+      expect(await status(request(jwt()), using, fetchCerts)).toBeNull();
+      vi.advanceTimersByTime(60 * 60_000 - 1);
+      expect(await status(request(jwt()), using, fetchCerts)).toBeNull();
+      expect(fetchCerts).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1);
+      expect(await status(request(jwt()), using, fetchCerts)).toBeNull();
+      expect(fetchCerts).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('busca as chaves com prazo de 5 segundos', async () => {
+    const using = { ...env, ACCESS_TEAM_DOMAIN: 'prazo.cloudflareaccess.com' };
+    const fetchCerts = certs();
+    await rejectRequest(request(token({ iss: 'https://prazo.cloudflareaccess.com' })), using, fetchCerts);
+    expect(fetchCerts.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('recusa quando o JWKS está fora do ar', async () => {

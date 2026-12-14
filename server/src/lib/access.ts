@@ -7,17 +7,20 @@ export interface AccessEnv {
   ACCESS_CERTS_URL?: string;
 }
 
-const keyCache = new Map<string, Map<string, KeyObject>>();
+const keyCache = new Map<string, { keys: Map<string, KeyObject>; fetchedAt: number }>();
+const KEYS_TTL_MS = 60 * 60_000;
+const REFETCH_GAP_MS = 60_000;
 
-// shortcut: kid desconhecido sempre busca de novo; limitar a frequência se o Worker ficar acessível sem o Access na frente.
 async function findKey(url: string, kid: string, fetchCerts: typeof fetch): Promise<KeyObject | undefined> {
-  const cached = keyCache.get(url)?.get(kid);
-  if (cached) return cached;
-  const response = await fetchCerts(url);
+  const cached = keyCache.get(url);
+  const age = cached ? Date.now() - cached.fetchedAt : Infinity;
+  // kid desconhecido busca de novo no máximo uma vez por minuto, para um token forjado não virar enxurrada de buscas.
+  if (cached && age < KEYS_TTL_MS && (cached.keys.has(kid) || age < REFETCH_GAP_MS)) return cached.keys.get(kid);
+  const response = await fetchCerts(url, { signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error(`JWKS respondeu ${response.status}`);
   const { keys } = (await response.json()) as { keys: (JsonWebKey & { kid: string })[] };
   const fresh = new Map(keys.map((jwk) => [jwk.kid, createPublicKey({ key: jwk, format: 'jwk' })]));
-  keyCache.set(url, fresh);
+  keyCache.set(url, { keys: fresh, fetchedAt: Date.now() });
   return fresh.get(kid);
 }
 
