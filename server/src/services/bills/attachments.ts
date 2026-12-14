@@ -12,7 +12,7 @@ import { pdfLineTexts, readPdfTextLines } from '../../lib/pdf-text';
 import type { BillAttachmentDto } from './dto';
 import { loadBillRow } from './occurrences';
 
-export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 1_900_000;
 export const MAX_ATTACHMENTS_PER_BILL = 10;
 
 /** Tipo pelo conteúdo: PDF, PNG ou JPEG. */
@@ -46,7 +46,7 @@ export function addBillAttachment(
 ): BillAttachmentDto {
   loadBillRow(db, billId);
   if (file.buffer.length === 0) throw badRequest('O arquivo está vazio.');
-  if (file.buffer.length > MAX_ATTACHMENT_BYTES) throw badRequest('O anexo pode ter no máximo 10 MB.');
+  if (file.buffer.length > MAX_ATTACHMENT_BYTES) throw badRequest('O anexo pode ter no máximo 1,9 MB.');
   const contentType = sniffAttachmentType(file.buffer);
   if (!contentType) throw badRequest('Envie um PDF, PNG ou JPEG.');
   const existing = db.select({ n: count() }).from(billAttachments).where(eq(billAttachments.billId, billId)).get()?.n ?? 0;

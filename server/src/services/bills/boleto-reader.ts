@@ -130,7 +130,7 @@ export function suggestFromHistory(
 
 export async function readBoleto(db: AppDatabase, buffer: Buffer, today: string): Promise<BoletoReading> {
   if (buffer.length === 0) throw badRequest('O arquivo está vazio.');
-  if (buffer.length > MAX_ATTACHMENT_BYTES) throw badRequest('O boleto pode ter no máximo 10 MB.');
+  if (buffer.length > MAX_ATTACHMENT_BYTES) throw badRequest('O boleto pode ter no máximo 1,9 MB.');
   if (sniffAttachmentType(buffer) !== 'application/pdf') throw badRequest('Envie o boleto em PDF.');
   const lines = pdfLineTexts(
     await readPdfTextLines(buffer, {
