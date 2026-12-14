@@ -23,21 +23,22 @@ Pronto quando: sem login nada da API responde com dados; existem os dois endere�
 | Vercel + Turso | consultas assíncronas, serviço novo |
 | Cloudflare D1 | sem transação interativa |
 
-**Login** (proposta)
+**Login** (escolha do usuário: Cloudflare Access)
 
 | Opção | Troca |
 |---|---|
-| **A. Login do próprio app** (proposta) | é o que foi pedido, funciona também no app local e é testado no repositório; é código de segurança que passamos a manter |
-| B. Cloudflare Access na frente do app | quase sem código (código por e-mail, configurado no painel); só protege na Cloudflare e pode exigir dados de pagamento para ativar |
+| Login do próprio app (senha e cookie) | funciona também no app local; é código de segurança a manter |
+| **Cloudflare Access na frente do app** | **escolhida**: sem tela nem senha no app, entrada por código enviado ao e-mail; só protege na Cloudflare |
 
 ## Login
 
-- Um usuário, só senha. `AUTH_PASSWORD_HASH` (scrypt, `node:crypto`) e `SESSION_SECRET` são segredos de cada ambiente. `npm run auth:hash` gera o hash; o usuário grava os segredos com `wrangler secret put`.
-- Cookie assinado (HMAC), `HttpOnly`, `Secure`, `SameSite=Strict`, válido por 30 dias. Trocar o `SESSION_SECRET` encerra todas as sessões.
-- Um `onRequest` em `buildApp` barra **todas** as rotas `/api/*`, menos `POST /api/auth/login`, `GET /api/auth/session` e `GET /api/health` (só responde `{ok:true}`). Um teste percorre as rotas registradas e exige 401, para rota nova não nascer aberta.
-- 5 senhas erradas do mesmo IP bloqueiam por 15 minutos (contagem em memória).
-- Tela de login no client; qualquer 401 leva a ela. Botão "Sair".
-- Na Cloudflare, sem os dois segredos o app **recusa tudo**. No app local, sem eles continua sem login; se `HOST` não for local, o servidor não sobe.
+- O Cloudflare Access protege os dois endereços inteiros (tela e API). A política libera só o e-mail do usuário, que é configurado no painel e não entra no repositório.
+- O Worker também confere o token que o Access envia em cada requisição (`Cf-Access-Jwt-Assertion`: assinatura, emissor, público e validade, com `node:crypto`, sem dependência nova). Sem token válido, `/api/*` responde 401. Assim, um Access desligado ou mal configurado não expõe os dados.
+- `ACCESS_TEAM_DOMAIN` e `ACCESS_AUD` são variáveis de cada ambiente. Sem elas, o Worker **recusa tudo**.
+- Testes: token ausente, assinatura errada, público errado e vencido respondem 401; o válido passa. Um teste percorre as rotas registradas, para rota nova não nascer aberta.
+- Sessão expirada: o client recebe o 401 e recarrega a página, o que leva de volta ao login do Access.
+- O app local continua sem login, ouvindo só em `127.0.0.1`.
+- **Passo do usuário, no painel:** ativar o Zero Trust (pode pedir dados de pagamento, mesmo no plano grátis), criar o Access para cada endereço e copiar o domínio do time e o público de cada um.
 
 ## Execução na Cloudflare
 
@@ -66,13 +67,13 @@ Verificação: `npm run smoke:worker` sobe o emulador e exercita mais de 100 ite
 
 - Lembretes por e-mail na nuvem (continuam no app local).
 - Consulta NFC-e pelo portal (precisa de Chrome; fica desligada).
-- Vários usuários, recuperação de senha, segundo fator.
+- Vários usuários e login no app local.
 - Exportar ou restaurar o banco pela tela. **Risco:** na nuvem os comandos `db:backup` e `db:restore` não valem; resta a recuperação pontual de 30 dias da Cloudflare, que não testei.
 
 ## Entregas (PRs para a `develop`)
 
-1. Login no servidor e no client, testado no app local.
-2. Cloudflare: entrada do Worker, ajustes, smoke, publicação, `AGENTS.md` e README.
+1. Cloudflare: entrada do Worker, conferência do token do Access, ajustes e smoke.
+2. Publicação dos dois ambientes, `AGENTS.md` e README.
 
 ## Ainda não verificado
 
