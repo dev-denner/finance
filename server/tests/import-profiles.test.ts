@@ -199,7 +199,7 @@ describe('duplicidade com operações iguais', () => {
     );
 
   it('identificadores diferentes são dois lançamentos; o mesmo identificador é repetição', () => {
-    expect(kinds(csv('a', 'b'))).not.toContain('exact');
+    expect(kinds(csv('a', 'b'))).toEqual([null, null]);
     expect(kinds(csv('a', 'a'))).toEqual([null, 'exact']);
     expect(run(csv('a', 'b')).importedRows).toBe(2);
     expect(run(csv('a', 'b')).importedRows).toBe(0);

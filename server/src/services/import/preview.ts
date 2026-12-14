@@ -132,7 +132,8 @@ export function previewImport(
       const fileKey = fileDuplicateKey(fingerprint, row.bankId);
       const exactFile = fileExact.get(fileKey);
       const probableDatabase = comparisons.probable.get(probableKey);
-      const probableFile = fileProbable.get(probableKey);
+      const probableFileKey = fileDuplicateKey(probableKey, row.bankId);
+      const probableFile = fileProbable.get(probableFileKey);
 
       if (exactDatabase) {
         duplicate = duplicateInfo(
@@ -169,9 +170,9 @@ export function previewImport(
           }),
         );
       }
-      if (!fileProbable.has(probableKey)) {
+      if (!fileProbable.has(probableFileKey)) {
         fileProbable.set(
-          probableKey,
+          probableFileKey,
           fileComparable(row.rowNumber, values, {
             paymentMethod: effectivePaymentMethod,
             category: effectiveCategory,
