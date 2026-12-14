@@ -1,6 +1,6 @@
 # Login e publicação na Cloudflare — desenho
 
-Data: 2026-12-14 · Estado: aguardando aprovação
+Data: 2026-12-14 · Estado: aprovado
 
 ## Intenção
 
