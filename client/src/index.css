@@ -90,7 +90,7 @@
   }
 
   .table-shell {
-    @apply overflow-auto overscroll-contain;
+    @apply overflow-auto overscroll-x-contain;
   }
 
   .num {
