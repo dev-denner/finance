@@ -40,7 +40,7 @@ describe('importação de contas — coluna Repetição', () => {
     expect(parseRepeat('Anual, último dia útil')).toMatchObject({ ok: false, error: expect.stringContaining('último dia útil') });
   });
 
-  it('a prévia mostra a regra; situação numa recorrência e repetição inválida viram erro da linha', () => {
+  it('a prévia mostra a regra; repetição inválida vira erro da linha e a situação é aceita', () => {
     const { br } = nextMonthDay10();
     const buffer = makeCsv(
       [
@@ -56,10 +56,10 @@ describe('importação de contas — coluna Repetição', () => {
     const [rent, ipva, market, dentist] = preview.rows;
     expect(rent.values.recurrence).toEqual({ frequency: 'monthly', interval: 1, lastBusinessDay: false, occurrenceCount: 3, label: 'Mensal, dia 10' });
     expect(rent.errors).toEqual([]);
-    expect(ipva.errors).toEqual([expect.stringContaining('Situação: só vale para conta avulsa')]);
+    expect(ipva.errors).toEqual([]);
     expect(market.errors).toEqual([expect.stringContaining('Repetição inválida')]);
     expect(dentist.values.recurrence).toBeNull();
-    expect(preview).toMatchObject({ validRows: 2, invalidRows: 2, duplicateRows: 0 });
+    expect(preview).toMatchObject({ validRows: 3, invalidRows: 1, duplicateRows: 0 });
     expect(preview.rows.map((row) => row.duplicate)).toEqual([false, false, false, false]);
   });
 
@@ -112,5 +112,24 @@ describe('importação de contas — coluna Repetição', () => {
     handle.sqlite.prepare("UPDATE scheduled_bills SET state = 'skipped'").run();
 
     expect(previewBillsImport(handle.db, buffer, 'contas.csv').duplicateRows).toBe(0);
+  });
+
+  it('a situação de uma recorrência vale para a primeira ocorrência', () => {
+    const { br, plus } = nextMonthDay10();
+    const buffer = makeCsv(
+      [`Aluguel;1.500,00;${br};PG;Moradia;Mensal 3x`, `Luz;200,00;${br};AG;Moradia;Mensal 2x`],
+      HEADER,
+    );
+    expect(importBills(handle.db, buffer, 'contas.csv', { mapping: {} })).toMatchObject({ importedRows: 2, createdTemplates: 2 });
+    const rows = handle.sqlite
+      .prepare('SELECT description AS d, state, paid_cents AS paid, scheduled_for AS s FROM scheduled_bills ORDER BY description, sequence')
+      .all();
+    expect(rows).toEqual([
+      { d: 'Aluguel', state: 'paid', paid: 150000, s: null },
+      { d: 'Aluguel', state: 'open', paid: null, s: null },
+      { d: 'Aluguel', state: 'open', paid: null, s: null },
+      { d: 'Luz', state: 'open', paid: null, s: plus(0) },
+      { d: 'Luz', state: 'open', paid: null, s: null },
+    ]);
   });
 });
