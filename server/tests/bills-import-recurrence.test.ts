@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseHandle } from '../src/db/client';
 import { importBills, parseRepeat, previewBillsImport } from '../src/services/bills-import';
-import { listTemplates } from '../src/services/bills';
+import { deleteBill, deleteTemplate, listTemplates } from '../src/services/bills';
 import { createTestDatabase, makeCsv } from './helpers';
 
 let handle: DatabaseHandle;
@@ -87,5 +87,30 @@ describe('importação de contas — coluna Repetição', () => {
     const again = importBills(handle.db, buffer, 'contas.csv', { mapping: {}, skipDuplicates: true });
     expect(again).toMatchObject({ importedRows: 0, skippedDuplicates: 2, duplicateRows: 2, createdTemplates: 0 });
     expect(listTemplates(handle.db)).toHaveLength(1);
+  });
+
+  it('excluir as ocorrências e a recorrência libera a reimportação', () => {
+    const { br } = nextMonthDay10();
+    const buffer = makeCsv([`Aluguel;1.500,00;${br};;Moradia;Mensal 3x`], HEADER);
+    importBills(handle.db, buffer, 'contas.csv', { mapping: {} });
+    const [template] = listTemplates(handle.db);
+    const first = handle.sqlite.prepare('SELECT id FROM scheduled_bills WHERE sequence = 1').get() as { id: number };
+    deleteBill(handle.db, first.id);
+
+    // Série ainda existe: reimportar criaria outra igual.
+    expect(previewBillsImport(handle.db, buffer, 'contas.csv').duplicateRows).toBe(1);
+
+    deleteTemplate(handle.db, template.id);
+    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM scheduled_bills').get()).toEqual({ n: 0 });
+    expect(importBills(handle.db, buffer, 'contas.csv', { mapping: {}, skipDuplicates: true })).toMatchObject({ importedRows: 1, skippedDuplicates: 0 });
+  });
+
+  it('pulada que sobrou de uma recorrência já excluída não conta como duplicada', () => {
+    const { br } = nextMonthDay10();
+    const buffer = makeCsv([`Dentista;300,00;${br};;Saúde;`], HEADER);
+    importBills(handle.db, buffer, 'contas.csv', { mapping: {} });
+    handle.sqlite.prepare("UPDATE scheduled_bills SET state = 'skipped'").run();
+
+    expect(previewBillsImport(handle.db, buffer, 'contas.csv').duplicateRows).toBe(0);
   });
 });

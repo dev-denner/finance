@@ -238,7 +238,7 @@ O módulo é uma **agenda de pagamentos**: registra o que vence, o que foi agend
 - O estado gravado é só **aberta**, **paga** ou **pulada**. **Atrasada**, **vence hoje**, **agendada** e **futura** são calculados na leitura a partir das datas.
 - **Pagar** tem três modos: só marcar como paga; criar o lançamento de saída; ou vincular um lançamento já existente (ex.: importado do extrato). As regras do vínculo estão em **Regras de negócio**.
 - **Pagamento parcial** (`partial: true`): registra o valor e mantém a conta em aberto até a soma dos pagamentos alcançar o valor previsto. Sem a opção, o pagamento quita a conta com qualquer valor (contas de valor variável) e soma os parciais anteriores.
-- **Excluir** uma ocorrência de recorrência a marca como pulada, para que a série não a recrie. Conta avulsa é excluída de fato. Conta com pagamento vinculado não pode ser excluída.
+- **Excluir** uma ocorrência de recorrência a marca como pulada, para que a série não a recrie. Conta avulsa é excluída de fato. Excluir a recorrência apaga as ocorrências abertas e puladas (as pagas ficam). Pulada que sobrou de uma recorrência excluída não conta como duplicada na importação. Conta com pagamento vinculado não pode ser excluída.
 - **Alterar uma recorrência** "em todas" muda descrição, valor, categoria e conta das ocorrências abertas sem pagamento; mudar a frequência ou o dia exige "desta data em diante", que encerra a regra atual na véspera e inicia uma nova.
 
 API (JSON; datas `AAAA-MM-DD`; valores em centavos):
