@@ -34,6 +34,8 @@
 | db:reset:all | `npm run db:reset:all` |
 | db:restore | `npm run db:restore` |
 | reminders:run | `npm run reminders:run` |
+| smoke do Worker | `npm run smoke:worker` (depois de `npm run build`) |
+| empacotar o Worker sem publicar | `npm run build:worker` |
 
 ## Gate de qualidade
 
@@ -59,6 +61,7 @@
 - Conventional Commits com Gitmoji: `<gitmoji> <type>(<scope>): <resumo>`.
 - Branch: `feat/`, `fix/`, `chore/` + slug curto, **criada a partir da `develop`** atualizada.
 - `develop` é a branch de integração (e a branch padrão no GitHub): todo PR vai para a `develop`, inclusive os empilhados. O `master` só recebe a `develop` por um PR de release, aberto quando um módulo é concluído; o merge da release é do usuário.
+- Publicação (GitHub Actions, `.github/workflows/deploy.yml`): `feat/*` → PR → `develop` (publica o **teste**) → PR de release → `master` (publica a **produção**). Não publicar à mão com `wrangler deploy`. Roteiro no README.
 - Depois do merge, o GitHub apaga a branch remota do PR; apague também a local. Commits que não serão mesclados, mas que valem guardar, viram tag local `archive/<branch>`.
 - Commit atômico após os gates de qualidade. Um commit local **não** conclui a entrega remota.
 - Depois de commitar, informe branch, upstream, commits à frente/atrás e peça autorização explícita para publicar. Sem essa autorização, não execute `git push`.

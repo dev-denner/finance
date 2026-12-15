@@ -9,6 +9,10 @@ Atualizado em 2026-11-12 (sessão com Claude Fable 5.1; PR2 a PR6, publicação 
 | `docs/revisao-modulo-3-2026-11.md` | Revisão da branch `feat/module3-purchases` (veredito, ressalvas R1–R7, ordem de merge) |
 | `docs/referencias/` | Duas imagens de referência visual de terceiros (dashboard de transações; orçamento anual do app Spendle) |
 
+## 0. Login e publicação na Cloudflare (2026-12-14)
+
+Desenho em `docs/superpowers/specs/2026-12-14-login-cloudflare-design.md`; roteiro no README, seção "Publicação na Cloudflare". Entregas: PR 1 (Worker, token do Access, ajustes e smoke), https://github.com/dev-denner/finance/pull/45; PR 2 (branch `feat/deploy-cloudflare`, empilhada no PR 1): ambientes `test`/`production`, `deploy.yml` e docs. **Nada foi publicado ainda.** Falta o usuário: seguir o roteiro (Zero Trust, token no GitHub, um Access por endereço, segredos dos Workers), conferir o teste e só então abrir o release `develop` → `master`. Onde este arquivo diz "sem login, sem cloud", vale agora só para o app local.
+
 ## 1. O projeto em uma página
 
 App local (sem login, sem cloud) para substituir a planilha financeira do usuário. Quatro módulos:

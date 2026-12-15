@@ -1,8 +1,8 @@
 # Finance
 
-Aplicação web local para substituir a planilha de controle financeiro: importa lançamentos de CSV/Excel, permite editar em massa e gera o consolidado anual por categoria.
+Aplicação web para substituir a planilha de controle financeiro: importa lançamentos de CSV/Excel, permite editar em massa e gera o consolidado anual por categoria.
 
-Tudo roda na sua máquina. Não há login, cloud, integração bancária, Docker ou serviço pago.
+Roda na sua máquina, sem login, ou publicada na Cloudflare atrás do Cloudflare Access (ver [Publicação na Cloudflare](#publicação-na-cloudflare)). Não há integração bancária nem Docker.
 
 ## Recursos
 
@@ -118,16 +118,6 @@ $env:PORT = "4000"
 npm.cmd run dev
 ```
 
-### Variáveis do Worker (Cloudflare)
-
-| Variável             | Descrição |
-| -------------------- | --------- |
-| `ACCESS_TEAM_DOMAIN` | Host do time no Cloudflare Access, ex.: `time.cloudflareaccess.com` |
-| `ACCESS_AUD`         | Audience (AUD) da aplicação no Access; um por ambiente |
-| `ACCESS_CERTS_URL`   | Endereço alternativo das chaves; só vale com o host `localhost`/`127.0.0.1` (usado pelo `smoke:worker`) |
-
-Sem `ACCESS_TEAM_DOMAIN` e `ACCESS_AUD` o Worker recusa todas as requisições.
-
 ### Variáveis dos lembretes por e-mail
 
 Recurso opcional: **sem `BILL_REMINDER_TO` nada é enviado** e o aplicativo
@@ -177,6 +167,68 @@ $env:BILL_REMINDER_SMTP_USER = "finance"
 $env:BILL_REMINDER_SMTP_PASSWORD = "segredo"
 npm.cmd start
 ```
+
+## Publicação na Cloudflare
+
+O GitHub Actions (`.github/workflows/deploy.yml`) publica depois de build, testes e `smoke:worker`:
+
+| Branch    | Ambiente (`--env`) | Worker          | Endereço |
+| --------- | ------------------ | --------------- | -------- |
+| `develop` | `test`             | `finance-teste` | `https://finance-teste.<conta>.workers.dev` |
+| `master`  | `production`       | `finance`       | `https://finance.djctecnologia.com.br` |
+
+Cada ambiente tem o próprio banco (um Durable Object com SQLite) e os próprios segredos. O nível de cima do `server/wrangler.jsonc` serve só ao emulador: publique sempre com `--env`.
+
+### Variáveis do Worker (Cloudflare)
+
+| Variável             | Descrição |
+| -------------------- | --------- |
+| `ACCESS_TEAM_DOMAIN` | Host do time no Cloudflare Access, ex.: `time.cloudflareaccess.com` |
+| `ACCESS_AUD`         | Audience (AUD) da aplicação no Access; um por ambiente |
+| `ACCESS_CERTS_URL`   | Endereço alternativo das chaves; só vale com o host `localhost`/`127.0.0.1` (usado pelo `smoke:worker`) |
+
+Sem `ACCESS_TEAM_DOMAIN` e `ACCESS_AUD` o Worker recusa todas as requisições.
+
+Os dois primeiros são **segredos de cada Worker** (não entram no `wrangler.jsonc`). O deploy usa ainda dois **segredos do repositório no GitHub**:
+
+| Segredo                 | Descrição |
+| ----------------------- | --------- |
+| `CLOUDFLARE_API_TOKEN`  | Token de API que publica os Workers |
+| `CLOUDFLARE_ACCOUNT_ID` | ID da conta Cloudflare |
+
+Sem eles o job avisa e termina sem publicar.
+
+### Roteiro (uma vez)
+
+Os nomes de menu do painel vêm da documentação da Cloudflare; o roteiro **ainda não foi executado numa conta real** e o painel pode ter mudado.
+
+1. **Conta.** O domínio `djctecnologia.com.br` precisa estar na mesma conta Cloudflare do Worker, sem registro DNS já criado para `finance`. Abra **Workers & Pages** uma vez para a conta ganhar o subdomínio `workers.dev`.
+2. **Zero Trust.** Ative, escolha o nome do time (o domínio fica `<time>.cloudflareaccess.com`, visível em **Zero Trust > Settings**) e o plano Free, que pode pedir dados de pagamento. Em métodos de login, adicione **One-time PIN** (código por e-mail).
+3. **Token no GitHub.** Crie um token de API pelo modelo **Edit Cloudflare Workers**, restrito à sua conta e ao domínio. No repositório, em **Settings > Secrets and variables > Actions**, grave `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`.
+4. **Primeira publicação do teste.** Um push na `develop` publica; se o merge veio antes dos segredos, use **Actions > Deploy > Re-run all jobs**.
+5. **Um Access por endereço**, cada um com uma única política **Allow** cujo **Include** é **Emails** com o seu e-mail, e nada mais (nem domínio de e-mail, nem "Everyone", nem regra Bypass):
+   - teste: **Workers & Pages > finance-teste > Settings > Domains & Routes**, em `workers.dev` use **Enable Cloudflare Access** e depois **Manage Cloudflare Access** para trocar a política;
+   - produção: **Zero Trust > Access controls > Applications > Create new application > Self-hosted and private**, com o hostname `finance.djctecnologia.com.br` (pode ser criado antes da primeira publicação).
+6. **Segredos do Worker.** Copie o **Application Audience (AUD) Tag** de cada aplicação (em **Additional settings**) e grave, na sua máquina:
+
+   ```sh
+   cd server
+   npx wrangler login
+   npx wrangler secret put ACCESS_TEAM_DOMAIN --env test   # <time>.cloudflareaccess.com, sem https://
+   npx wrangler secret put ACCESS_AUD --env test
+   ```
+
+   Segredo só se grava num Worker que já existe: **publique primeiro**. Até os dois estarem gravados, a API recusa tudo (401), o que é esperado.
+7. **Conferir.** Numa janela anônima o endereço deve pedir o código do Access; `curl -i https://finance-teste.<conta>.workers.dev/api/categories` não pode devolver dados; depois de entrar, o app deve listar normalmente.
+8. **Produção.** Só depois do teste conferido: merge do PR de release `develop` → `master` e, com o Worker `finance` criado, repita o passo 6 com `--env production` e o AUD da aplicação de produção, e o passo 7 no domínio.
+
+### O que muda na nuvem
+
+- **Migrações rodam sozinhas** quando o Worker publicado abre o banco; não há passo de `db:migrate`.
+- **Não há backup nem restauração pelo app:** `db:backup`, `db:restore`, `db:reset:*` e `db:migrate` só valem para o banco local. A Cloudflare oferece recuperação pontual de 30 dias para Durable Objects com SQLite, mas usá-la exige código que este projeto não tem (e não foi testada).
+- **Não apague nem renomeie os Workers:** o banco pertence a eles.
+- O banco publicado começa vazio; anexos têm limite de 1,9 MB; lembretes por e-mail e consulta da NFC-e no portal ficam só no app local.
+- Limites de CPU e de inicialização num deploy real ainda não foram medidos.
 
 ## Contas a pagar
 
@@ -589,6 +641,8 @@ Antes de aplicar uma migração que altere dados, gere um backup com `npm.cmd ru
 
 ## Backup e restauração
 
+Vale para o banco local; o publicado na Cloudflare não tem backup pelo app (ver [Publicação na Cloudflare](#publicação-na-cloudflare)).
+
 ### Backup pela aplicação
 
 ```powershell
@@ -702,7 +756,7 @@ A suíte cobre:
 
 ## Limitações
 
-- Aplicação local para uso individual; não há autenticação nem controle de acesso.
+- Uso individual: o app local não tem login (escuta só em `127.0.0.1`); na Cloudflare o acesso é controlado pelo Cloudflare Access.
 - Apenas a primeira planilha de cada arquivo é lida.
 - O arquivo original da importação não é guardado, apenas o histórico do lote.
 - Importe apenas arquivos de origem confiável.
