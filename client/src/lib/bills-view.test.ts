@@ -381,19 +381,20 @@ describe('conta a partir do boleto', () => {
   const barcode = { digits: '1'.repeat(47), kind: 'bank' as const, amountCents: 150000, dueDate: '2026-11-25', formatted: 'x' };
   const br = (iso: string) => iso.split('-').reverse().join('/');
 
+  const reading = {
+    barcode,
+    beneficiary: 'COLEGIO SAO PAULO LTDA',
+    suggestion: {
+      description: 'Colégio São Paulo',
+      categoryId: 4,
+      categoryName: 'Educação',
+      source: 'similar_bill' as const,
+      basedOn: { id: 9, description: 'Colégio São Paulo', dueDate: '2026-10-05' },
+    },
+  };
+
   it('valor e vencimento vêm da linha; descrição e categoria só preenchem campos vazios', () => {
     const empty = emptyBillForm('2026-11-17', null);
-    const reading = {
-      barcode,
-      beneficiary: 'COLEGIO SAO PAULO LTDA',
-      suggestion: {
-        description: 'Colégio São Paulo',
-        categoryId: 4,
-        categoryName: 'Educação',
-        source: 'similar_bill' as const,
-        basedOn: { id: 9, description: 'Colégio São Paulo', dueDate: '2026-10-05' },
-      },
-    };
     const applied = applyBoletoReading(empty, reading, br);
     expect(applied.form).toMatchObject({ amount: '1500,00', dueDate: '2026-11-25', description: 'Colégio São Paulo', categoryId: 4 });
     expect(applied.notes).toEqual([
@@ -403,6 +404,15 @@ describe('conta a partir do boleto', () => {
 
     const typed = { ...empty, description: 'Mensalidade', categoryId: 7 };
     expect(applyBoletoReading(typed, reading, br).form).toMatchObject({ description: 'Mensalidade', categoryId: 7, amount: '1500,00' });
+  });
+
+  it('não troca valor nem vencimento alterados enquanto o PDF era lido', () => {
+    const before = { ...emptyBillForm('2026-11-17', null), amount: '10,00' };
+    const current = { ...before, amount: '99,00', dueDate: '2026-12-01' };
+    const applied = applyBoletoReading(current, reading, br, before);
+    expect(applied.form).toMatchObject({ amount: '99,00', dueDate: '2026-12-01' });
+    expect(applied.notes[0]).toBe('Mantido o que você digitou durante a leitura: valor e vencimento.');
+    expect(applyBoletoReading(before, reading, br, before).form).toMatchObject({ amount: '1500,00', dueDate: '2026-11-25' });
   });
 
   it('sem linha digitável avisa; só com o beneficiário, sugere a descrição e pede a categoria', () => {

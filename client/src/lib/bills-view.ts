@@ -613,31 +613,42 @@ export function defaultCalendarDay(weeks: readonly CalendarWeek[]): string | nul
 /**
  * Preenche o formulário com a leitura do boleto: valor e vencimento da linha
  * digitável sempre que ela os traz; descrição e categoria sugeridas só nos
- * campos ainda vazios. Devolve também o que foi usado, para mostrar na tela.
+ * campos ainda vazios. `before` é o formulário no início da leitura: valor ou
+ * vencimento alterado desde então fica como está. Devolve também o que foi
+ * usado, para mostrar na tela.
  */
 export function applyBoletoReading(
   form: BillForm,
   reading: BoletoReading,
   formatDate: (iso: string) => string,
+  before: BillForm = form,
 ): { form: BillForm; notes: string[] } {
   const next = { ...form };
   const notes: string[] = [];
   const { barcode, suggestion } = reading;
   if (barcode) {
     const filled: string[] = [];
+    const kept: string[] = [];
     if (barcode.amountCents !== null) {
-      next.amount = centsToInput(barcode.amountCents);
-      filled.push('valor');
+      if (form.amount !== before.amount) kept.push('valor');
+      else {
+        next.amount = centsToInput(barcode.amountCents);
+        filled.push('valor');
+      }
     }
     if (barcode.dueDate !== null) {
-      next.dueDate = barcode.dueDate;
-      filled.push('vencimento');
+      if (form.dueDate !== before.dueDate) kept.push('vencimento');
+      else {
+        next.dueDate = barcode.dueDate;
+        filled.push('vencimento');
+      }
     }
-    notes.push(
-      filled.length > 0
-        ? `${filled.join(' e ').replace(/^./, (letter) => letter.toUpperCase())} pela linha digitável.`
-        : 'Linha digitável lida, mas sem valor ou vencimento: preencha à mão.',
-    );
+    if (filled.length > 0) {
+      notes.push(`${filled.join(' e ').replace(/^./, (letter) => letter.toUpperCase())} pela linha digitável.`);
+    } else if (kept.length === 0) {
+      notes.push('Linha digitável lida, mas sem valor ou vencimento: preencha à mão.');
+    }
+    if (kept.length > 0) notes.push(`Mantido o que você digitou durante a leitura: ${kept.join(' e ')}.`);
   } else {
     notes.push('Linha digitável não encontrada no PDF: preencha valor e vencimento.');
   }
