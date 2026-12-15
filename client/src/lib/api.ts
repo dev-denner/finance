@@ -83,6 +83,8 @@ function reloadForLogin(): void {
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
+  // Sem ele o Access responde a sessão vencida com 302 para outro domínio (que o fetch não segue), e não com 401.
+  headers.set('X-Requested-With', 'XMLHttpRequest');
   if (options.body && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }

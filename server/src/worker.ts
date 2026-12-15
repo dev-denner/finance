@@ -39,7 +39,12 @@ const lazyDatabase = new Proxy({} as AppDatabase, {
   },
 });
 
-const app = await buildApp({ db: lazyDatabase, pluginTimeout: 0, nfcePortalQueryEnabled: false });
+const app = await buildApp({
+  db: lazyDatabase,
+  pluginTimeout: 0,
+  nfcePortalQueryEnabled: false,
+  logServerErrors: true,
+});
 await app.ready();
 app.server.listen(PORT);
 

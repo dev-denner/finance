@@ -40,3 +40,18 @@ describe('sessão expirada (401)', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 });
+
+describe('cabeçalhos', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('identifica toda chamada como XHR, para o Access responder 401 em vez de redirecionar', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({}));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.getMeta();
+    await api.previewBillsImport(new File(['a'], 'a.csv'));
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(new Headers(init?.headers).get('X-Requested-With')).toBe('XMLHttpRequest');
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

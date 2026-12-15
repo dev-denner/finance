@@ -24,6 +24,8 @@
 | unit | `npm test` |
 | unit (watch) | `npm run test:watch` |
 | build | `npm run build` |
+| build (Worker, sem publicar) | `npm run build:worker` |
+| smoke (Worker no emulador) | `npm run smoke:worker` |
 | dev | `npm run dev` |
 | db:generate | `npm run db:generate` |
 | db:migrate | `npm run db:migrate` |

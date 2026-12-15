@@ -24,6 +24,8 @@ export interface BuildAppOptions {
   nfcePortalQueryEnabled?: boolean;
   /** O Worker monta o app no escopo global e não pode esperar plugin com timer: usa 0. */
   pluginTimeout?: number;
+  /** O Worker roda sem logger: liga o registro dos erros 500 no console. */
+  logServerErrors?: boolean;
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
@@ -96,10 +98,20 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     }
 
     request.log.error(error);
+    if (options.logServerErrors) console.error(describeError(error));
     return reply.status(500).send({ error: 'Erro interno ao processar a solicitação.' });
   });
 
   return app;
+}
+
+/** Nome e mensagem, sem dados da requisição: o Drizzle anexa os parâmetros e o JSON.parse cita o corpo. */
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return 'Erro sem detalhes.';
+  if (error.name === 'SyntaxError') return error.name;
+  const message = error.message.split('\nparams:')[0];
+  const cause = error.cause ? ` | causa: ${describeError(error.cause)}` : '';
+  return `${error.name}: ${message}${cause}`;
 }
 
 /** O SQLite do Durable Object não preenche `code`: só a mensagem (às vezes na causa) diz a restrição. */

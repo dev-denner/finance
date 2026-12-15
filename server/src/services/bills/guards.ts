@@ -3,7 +3,7 @@
  * o schema: é usado por `transactions.ts` e `transfers.ts`, que por sua vez
  * são usados pelo pagamento de contas — evitar ciclo de imports.
  */
-import { eq, } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client';
 import { inIds } from '../../db/sql';
 import { billPayments, scheduledBills } from '../../db/schema';

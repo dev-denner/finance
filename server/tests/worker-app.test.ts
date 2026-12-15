@@ -1,7 +1,7 @@
 /** Ajustes do app para rodar no Worker (Durable Object). */
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app';
 import { createTestDatabase } from './helpers';
 
@@ -16,6 +16,20 @@ describe('app no Worker', () => {
     });
     expect((await app.inject('/api/boom')).statusCode).toBe(409);
     expect((await app.inject('/api/boom-cause')).statusCode).toBe(409);
+    await app.close();
+  });
+
+  it('registra o erro 500 sem os parâmetros nem trechos do corpo', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = await buildApp({ db: createTestDatabase().db, logServerErrors: true });
+    app.get('/api/boom', async () => {
+      throw new Error('Failed query: select ?\nparams: segredo', { cause: new Error('disco cheio') });
+    });
+    app.get('/api/json', async () => JSON.parse('segredo'));
+    expect((await app.inject('/api/boom')).statusCode).toBe(500);
+    expect((await app.inject('/api/json')).statusCode).toBe(500);
+    expect(log.mock.calls).toEqual([['Error: Failed query: select ? | causa: Error: disco cheio'], ['SyntaxError']]);
+    log.mockRestore();
     await app.close();
   });
 

@@ -118,6 +118,16 @@ $env:PORT = "4000"
 npm.cmd run dev
 ```
 
+### Variáveis do Worker (Cloudflare)
+
+| Variável             | Descrição |
+| -------------------- | --------- |
+| `ACCESS_TEAM_DOMAIN` | Host do time no Cloudflare Access, ex.: `time.cloudflareaccess.com` |
+| `ACCESS_AUD`         | Audience (AUD) da aplicação no Access; um por ambiente |
+| `ACCESS_CERTS_URL`   | Endereço alternativo das chaves; só vale com o host `localhost`/`127.0.0.1` (usado pelo `smoke:worker`) |
+
+Sem `ACCESS_TEAM_DOMAIN` e `ACCESS_AUD` o Worker recusa todas as requisições.
+
 ### Variáveis dos lembretes por e-mail
 
 Recurso opcional: **sem `BILL_REMINDER_TO` nada é enviado** e o aplicativo
@@ -535,6 +545,8 @@ Transferências internas movimentam dinheiro entre contas próprias e **não** s
 | ------------------------ | --------------------------------------------------------- |
 | `npm.cmd run dev`        | Backend + frontend em modo desenvolvimento                |
 | `npm.cmd run build`      | Compila backend e gera o build do frontend                |
+| `npm.cmd run build:worker` | Empacota o Worker sem publicar (`wrangler deploy --dry-run`; rode `build` antes) |
+| `npm.cmd run smoke:worker` | Testa o Worker no emulador local (rode `build` antes)   |
 | `npm.cmd start`          | Sobe o backend servindo o build de produção               |
 | `npm.cmd test`           | Executa a suíte de testes uma vez                         |
 | `npm.cmd run test:watch` | Executa os testes em watch mode                           |
