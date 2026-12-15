@@ -46,7 +46,7 @@ export function probableDuplicateKey(input: {
 
 export function loadDatabaseComparisons(db: AppDatabase): {
   exact: Map<string, DuplicateCounterpart[]>;
-  probable: Map<string, DuplicateCounterpart>;
+  probable: Map<string, DuplicateCounterpart[]>;
 } {
   const rows = db
     .select({
@@ -71,7 +71,7 @@ export function loadDatabaseComparisons(db: AppDatabase): {
     .all();
 
   const exact = new Map<string, DuplicateCounterpart[]>();
-  const probable = new Map<string, DuplicateCounterpart>();
+  const probable = new Map<string, DuplicateCounterpart[]>();
 
   for (const row of rows) {
     const counterpart: DuplicateCounterpart = {
@@ -103,7 +103,9 @@ export function loadDatabaseComparisons(db: AppDatabase): {
       amountCents: row.amountCents,
       paymentMethod: row.paymentMethodName,
     });
-    if (!probable.has(probableKey)) probable.set(probableKey, counterpart);
+    const near = probable.get(probableKey);
+    if (near) near.push(counterpart);
+    else probable.set(probableKey, [counterpart]);
   }
 
   return { exact, probable };

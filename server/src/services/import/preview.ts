@@ -79,6 +79,8 @@ export function previewImport(
     reason,
   });
 
+  // Lançamentos que já explicaram uma linha não servem de "provável" para outra.
+  const consumed = new Set<number | null>();
   const rows: PreviewRow[] = workbook.rows.map((row) => {
     const raw = rawMap(row, mapping);
     const override = overrides?.[String(row.rowNumber)] ?? {};
@@ -131,7 +133,8 @@ export function previewImport(
       const exactDatabase = comparisons.exact.get(fingerprint)?.shift();
       const fileKey = fileDuplicateKey(fingerprint, row.bankId);
       const exactFile = fileExact.get(fileKey);
-      const probableDatabase = comparisons.probable.get(probableKey);
+      if (exactDatabase) consumed.add(exactDatabase.transactionId);
+      const probableDatabase = comparisons.probable.get(probableKey)?.find((item) => !consumed.has(item.transactionId));
       const probableFileKey = fileDuplicateKey(probableKey, row.bankId);
       const probableFile = fileProbable.get(probableFileKey);
 
