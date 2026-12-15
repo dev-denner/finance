@@ -1,7 +1,6 @@
 import { and, asc, eq, gt, gte, lt, lte, type SQL } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client';
 import { scheduledBills } from '../../db/schema';
-import { inIds } from '../../db/sql';
 import { addMonthsIso, todayIso } from '../../lib/dates';
 import { badRequest } from '../../lib/errors';
 import { normalizeName } from '../../lib/normalize';
@@ -45,7 +44,7 @@ function addDays(iso: string, days: number): string {
   ).padStart(2, '0')}`;
 }
 
-function filterConditions(db: AppDatabase, options: BillListOptions): SQL[] {
+function filterConditions(options: BillListOptions): SQL[] {
   const conditions: SQL[] = [];
   if (options.state && options.state !== 'all') {
     conditions.push(eq(scheduledBills.state, options.state));
@@ -53,21 +52,17 @@ function filterConditions(db: AppDatabase, options: BillListOptions): SQL[] {
   if (options.categoryId !== undefined) {
     conditions.push(eq(scheduledBills.categoryId, options.categoryId));
   }
-  const search = options.search ? normalizeName(options.search) : '';
-  if (search) {
-    const matches = db.select({ id: scheduledBills.id, description: scheduledBills.description }).from(scheduledBills).all()
-      .filter((row) => normalizeName(row.description).includes(search));
-    conditions.push(inIds(scheduledBills.id, matches.map((row) => row.id)));
-  }
   return conditions;
 }
 
-function queryBills(db: AppDatabase, conditions: SQL[], today: string): BillDto[] {
+/** A busca sem acentos é feita em JS (o Durable Object não tem funções próprias), só nas linhas já filtradas. */
+function queryBills(db: AppDatabase, conditions: SQL[], today: string, searchText = ''): BillDto[] {
+  const search = normalizeName(searchText);
   const rows = billSelection(db)
     .where(and(...conditions))
     .orderBy(asc(scheduledBills.dueDate), asc(scheduledBills.id))
     .all();
-  return toBillDtos(db, rows, today);
+  return toBillDtos(db, search ? rows.filter((row) => normalizeName(row.bill.description).includes(search)) : rows, today);
 }
 
 /** Contas com vencimento no intervalo (inclusive). Garante as ocorrências das recorrências antes. */
@@ -82,8 +77,9 @@ export function listBillsBetween(
   ensureAllOccurrences(db, today);
   const bills = queryBills(
     db,
-    [gte(scheduledBills.dueDate, from), lte(scheduledBills.dueDate, to), ...filterConditions(db, options)],
+    [gte(scheduledBills.dueDate, from), lte(scheduledBills.dueDate, to), ...filterConditions(options)],
     today,
+    options.search,
   );
   return { bills, summary: summarize(bills) };
 }

@@ -216,16 +216,18 @@ function buildConditions(db: AppDatabase, filters: ListTransactionsFilters): SQL
     conditions.push(eq(transactions.paymentMethodId, filters.paymentMethodId));
   }
 
+  const kindCondition = applyKindCondition(filters.kind ?? 'all');
+  if (kindCondition) conditions.push(kindCondition);
+
   const search = normalizeName(filters.search ?? '');
   if (search) {
-    // O Durable Object não tem funções próprias: a normalização é feita aqui.
-    const matches = db.select({ id: transactions.id, description: transactions.description }).from(transactions).all()
+    // O Durable Object não tem funções próprias: a normalização é feita aqui, só nas linhas que passam
+    // nos demais filtros (por isso este bloco é o último).
+    const matches = db.select({ id: transactions.id, description: transactions.description }).from(transactions)
+      .where(and(...conditions)).all()
       .filter((row) => normalizeName(row.description).includes(search));
     conditions.push(inIds(transactions.id, matches.map((row) => row.id)));
   }
-
-  const kindCondition = applyKindCondition(filters.kind ?? 'all');
-  if (kindCondition) conditions.push(kindCondition);
 
   return conditions;
 }

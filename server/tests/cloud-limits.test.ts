@@ -115,6 +115,18 @@ describe('limites do Durable Object', () => {
     expect(bills('100%')).toEqual([]);
   });
 
+  it('a busca só varre as descrições das linhas que passam nos outros filtros', () => {
+    const wrapped = handle.sqlite.prepare;
+    const statements: string[] = [];
+    handle.sqlite.prepare = ((source: string) => {
+      statements.push(source);
+      return wrapped(source);
+    }) as typeof handle.sqlite.prepare;
+    listTransactions(handle.db, { year: 2026, month: 1, search: 'cafe' });
+    const scan = statements.find((source) => source.startsWith('select "id", "description" from "transactions"'));
+    expect(scan).toContain('"due_date" >= ?');
+  });
+
   it('"hoje" é o de São Paulo mesmo com o servidor em UTC', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-15T01:30:00Z'));
