@@ -59,6 +59,9 @@ export function BillFormDialog({ target, today, categories, paymentMethods, onCl
     [target, today],
   );
   const [form, setForm] = useState<BillForm>(initial);
+  // Formulário mais recente, para a leitura do boleto que responde depois de novas edições.
+  const formRef = useRef(form);
+  formRef.current = form;
   const [errors, setErrors] = useState<BillFormErrors>({});
   const [saving, setSaving] = useState(false);
   const [askScope, setAskScope] = useState(false);
@@ -74,8 +77,9 @@ export function BillFormDialog({ target, today, categories, paymentMethods, onCl
     try {
       const reading = await api.readBoleto(file);
       // Sobre o formulário atual: o que foi digitado durante a leitura não se perde.
-      setForm((current) => applyBoletoReading(current, reading, formatDateBR).form);
-      setBoleto({ file, barcode: reading.barcode?.digits ?? null, notes: applyBoletoReading(form, reading, formatDateBR).notes });
+      const applied = applyBoletoReading(formRef.current, reading, formatDateBR, form);
+      setForm(applied.form);
+      setBoleto({ file, barcode: reading.barcode?.digits ?? null, notes: applied.notes });
     } catch (error) {
       showToast(errorMessage(error), 'error');
     } finally {
