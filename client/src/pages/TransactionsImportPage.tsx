@@ -1,1224 +1,83 @@
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type DragEvent,
+useCallback,
+useEffect,
+useMemo,
+useRef,
+useState,
+type DragEvent,
 } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link,useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
-  Ban,
-  CalendarClock,
-  Bookmark,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  Copy,
-  Database,
-  FileSpreadsheet,
-  FileUp,
-  Info,
-  Link2,
-  ListChecks,
-  Loader2,
-  Pencil,
-  RefreshCw,
-  RotateCcw,
-  Trash2,
-  Undo2,
-  UploadCloud,
-  Wand2,
+AlertTriangle,
+ArrowLeft,
+ArrowRight,
+Ban,
+CalendarClock,
+Bookmark,CheckCircle2,Copy,FileSpreadsheet,
+FileUp,
+Info,
+Link2,Loader2,
+Pencil,
+RefreshCw,
+RotateCcw,
+Trash2,
+Undo2,
+UploadCloud,
+Wand2
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
-import { Field } from '../components/ui/Field';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/Page';
 import { useMeta } from '../context/MetaContext';
 import { useToast } from '../context/ToastContext';
-import { api, errorMessage } from '../lib/api';
+import { api,errorMessage } from '../lib/api';
 import {
-  applyBillDecision,
-  billDecisionsForImport,
-  buildCategoryDecisions,
-  buildImportIdentity,
-  canAutoAcceptSuggestion,
-  isMappingIdentityCompatible,
-  isReviewableCategoryGroup,
-  mergeBillDecisions,
-  previewIdentityKey,
-  resolveIncludedDuplicateRows,
+applyBillDecision,
+billDecisionsForImport,
+buildCategoryDecisions,
+buildImportIdentity,
+canAutoAcceptSuggestion,
+isMappingIdentityCompatible,
+isReviewableCategoryGroup,
+mergeBillDecisions,
+previewIdentityKey,
+resolveIncludedDuplicateRows,
 } from '../lib/import-decisions';
 import {
-  formatBRL,
-  formatDateBR,
-  formatDateTimeBR,
-  formatFileSize,
-  formatInstallments,
-  isoToParts,
+formatBRL,
+formatDateBR,formatFileSize,
+formatInstallments,
+isoToParts
 } from '../lib/format';
 import type {
-  BillDecision,
-  BillPaymentCandidate,
-  CategoryDecisionsPayload,
-  CategorySuggestionGroup,
-  ColumnMapping,
-  DuplicateCounterpart,
-  DuplicateInfo,
-  ImportField,
-  ImportMappingTemplate,
-  ImportOverrides,
-  ImportPreview,
-  ImportSummary,
-  InstallmentRecoveryProposal,
-  PreviewRow,
-  RowSuggestion,
-  TransferCandidate,
-  TransferDecision,
-  TransferParty,
+BillDecision,
+BillPaymentCandidate,
+CategoryDecisionsPayload,
+CategorySuggestionGroup,
+ColumnMapping,
+DuplicateCounterpart,
+DuplicateInfo,
+ImportField,
+ImportMappingTemplate,
+ImportOverrides,
+ImportPreview,
+ImportSummary,
+InstallmentRecoveryProposal,
+PreviewRow,
+RowSuggestion,
+TransferCandidate,
+TransferDecision,
+TransferParty,
 } from '../lib/types';
+import { FIELD_CONFIG } from '../components/import/fields';
+import { defaultDecisions,partiesConflict,BillCandidateRow,TransferCandidateRow } from '../components/import/CandidateRows';
+import { CorrectionModal } from '../components/import/CorrectionModal';
+import { type DuplicateGroup,duplicateGroupSignature,DuplicateGroupCard } from '../components/import/DuplicateGroupCard';
+import { ErrorRowCard } from '../components/import/ErrorRowCard';
+import { InstallmentRecoverySection } from '../components/import/InstallmentRecoverySection';
+import { MAX_FILE_SIZE,type FilterTab,rowStatus,TabButton,fieldInitialValue } from '../components/import/review';
 
-const FIELD_CONFIG: {
-  field: ImportField;
-  label: string;
-  required: boolean;
-}[] = [
-  { field: 'purchaseDate', label: 'Data Compra', required: false },
-  { field: 'dueDate', label: 'Vencimento', required: false },
-  { field: 'description', label: 'Compra', required: true },
-  { field: 'amount', label: 'Valor', required: true },
-  { field: 'paymentMethod', label: 'Pagamento', required: false },
-  { field: 'installments', label: 'Parcelas', required: false },
-  { field: 'category', label: 'Categorias', required: false },
-  { field: 'transfer', label: 'Transf', required: false },
-];
-
-const MAX_FILE_SIZE = 25 * 1024 * 1024;
-
-type FilterTab = 'all' | 'valid' | 'duplicates' | 'errors' | 'transfers' | 'bills';
-
-function rowStatus(
-  row: PreviewRow,
-  rejected: Set<number>,
-): { label: string; className: string; icon: typeof CheckCircle2 } {
-  if (row.errors.length > 0) {
-    return {
-      label: 'Erro',
-      className: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
-      icon: AlertTriangle,
-    };
-  }
-  if (row.duplicate) {
-    const ignored = rejected.has(row.rowNumber);
-    return {
-      label: `${row.duplicate.kind === 'exact' ? 'Duplicada exata' : 'Duplicada provável'}${
-        ignored ? ' · ignorada' : ''
-      }`,
-      className:
-        row.duplicate.kind === 'exact'
-          ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-          : 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
-      icon: Copy,
-    };
-  }
-  if (rejected.has(row.rowNumber)) {
-    return {
-      label: 'Ignorada',
-      className: 'bg-ink-100 text-ink-500 dark:bg-ink-800 dark:text-ink-400',
-      icon: Ban,
-    };
-  }
-  return {
-    label: 'Válida',
-    className: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-    icon: CheckCircle2,
-  };
-}
-
-const DECISION_OPTIONS: { value: TransferDecision; label: string; active: string }[] = [
-  {
-    value: 'confirm',
-    label: 'Confirmar',
-    active: 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-600',
-  },
-  {
-    value: 'reject',
-    label: 'Rejeitar',
-    active: 'bg-rose-600 text-white border-rose-600 hover:bg-rose-600',
-  },
-  {
-    value: 'pending',
-    label: 'Pendente',
-    active: 'bg-ink-600 text-white border-ink-600 hover:bg-ink-600',
-  },
-];
-
-function defaultDecisions(candidates: TransferCandidate[]): Record<string, TransferDecision> {
-  const decisions: Record<string, TransferDecision> = {};
-  for (const candidate of candidates) {
-    if (candidate.confidence === 'high' && !candidate.ambiguous) {
-      decisions[candidate.key] = 'confirm';
-    }
-  }
-  return decisions;
-}
-
-function partiesConflict(left: TransferCandidate, right: TransferCandidate): boolean {
-  const leftKeys = [left.outgoing.key, left.incoming.key];
-  const rightKeys = [right.outgoing.key, right.incoming.key];
-  return leftKeys.some((key) => rightKeys.includes(key));
-}
-
-function PartyMini({ party, tone }: { party: TransferParty; tone: 'out' | 'in' }) {
-  const outgoing = tone === 'out';
-  return (
-    <div
-      className={`rounded-lg border px-3 py-2 ${
-        outgoing
-          ? 'border-rose-200 bg-rose-50/60 dark:border-rose-900/50 dark:bg-rose-950/20'
-          : 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900/50 dark:bg-emerald-950/20'
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className={`text-[10px] font-semibold uppercase tracking-wider ${
-            outgoing ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
-          }`}
-        >
-          {outgoing ? 'Saída' : 'Entrada'}
-        </span>
-        <span className="num text-[12px] font-semibold text-ink-800 dark:text-ink-100">
-          {formatBRL(party.amountCents)}
-        </span>
-      </div>
-      <p className="mt-0.5 truncate text-[12px] font-medium text-ink-700 dark:text-ink-200">
-        {party.description}
-      </p>
-      <p className="mt-0.5 truncate text-[10px] text-ink-500 dark:text-ink-400">
-        {formatDateBR(party.dueDate)} · {party.paymentMethod} ·{' '}
-        {party.source === 'database' ? `Lançamento #${party.transactionId}` : `Linha ${party.rowNumber}`}
-      </p>
-    </div>
-  );
-}
-
-function BillCandidateRow({
-  candidate,
-  decision,
-  onDecision,
-}: {
-  candidate: BillPaymentCandidate;
-  decision: BillDecision;
-  onDecision: (decision: BillDecision) => void;
-}) {
-  return (
-    <div className="rounded-xl border border-ink-200 p-3 dark:border-ink-800">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span
-            className={`badge ${
-              candidate.confidence === 'high'
-                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                : 'bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300'
-            }`}
-          >
-            {candidate.confidence === 'high' ? 'Alta confiança' : 'Possível pagamento'}
-          </span>
-          {candidate.ambiguous && (
-            <span className="badge bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-              Ambíguo
-            </span>
-          )}
-        </div>
-        <span className="text-[11px] text-ink-400">
-          {candidate.dayDistance === 0 ? 'Mesmo dia do vencimento' : `${candidate.dayDistance} dia(s) do vencimento`}
-        </span>
-      </div>
-
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-        <PartyMini party={candidate.party} tone="out" />
-        {candidate.groupBills.length > 0 ? (
-          <div className="rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2 dark:border-blue-900/50 dark:bg-blue-950/20">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                Boleto agrupado · {candidate.groupBills.length} contas
-              </span>
-              <span className="num text-[12px] font-semibold text-ink-800 dark:text-ink-100">
-                {formatBRL(candidate.groupBills.reduce((sum, bill) => sum + bill.amountCents - bill.paidCents, 0))}
-              </span>
-            </div>
-            <ul className="mt-1 space-y-0.5">
-              {candidate.groupBills.map((bill) => (
-                <li key={bill.id} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="min-w-0 truncate text-ink-700 dark:text-ink-200">
-                    {bill.description}
-                    <span className="ml-1 text-ink-400">vence {formatDateBR(bill.dueDate)}</span>
-                  </span>
-                  <span className="num shrink-0 text-ink-600 dark:text-ink-300">{formatBRL(bill.amountCents - bill.paidCents)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : (
-        <div className="rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2 dark:border-blue-900/50 dark:bg-blue-950/20">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-              Conta a pagar
-            </span>
-            <span className="num text-[12px] font-semibold text-ink-800 dark:text-ink-100">
-              {formatBRL(candidate.bill.amountCents)}
-            </span>
-          </div>
-          {candidate.bill.paidCents > 0 && (
-            <p className="mt-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-              Já pago {formatBRL(candidate.bill.paidCents)} · falta{' '}
-              {formatBRL(candidate.bill.amountCents - candidate.bill.paidCents)}
-            </p>
-          )}
-          <p className="mt-0.5 truncate text-[12px] font-medium text-ink-700 dark:text-ink-200">
-            {candidate.bill.description}
-          </p>
-          <p className="mt-0.5 truncate text-[10px] text-ink-500 dark:text-ink-400">
-            Vence {formatDateBR(candidate.bill.dueDate)} · {candidate.bill.categoryName}
-          </p>
-        </div>
-        )}
-      </div>
-
-      <ul className="mt-2 space-y-0.5">
-        {candidate.reasons.map((reason) => (
-          <li key={reason} className="text-[11px] text-ink-500 dark:text-ink-400">
-            • {reason}
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5">
-        {DECISION_OPTIONS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={decision === option.value}
-            onClick={() => onDecision(option.value)}
-            className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
-              decision === option.value
-                ? option.active
-                : 'border-ink-200 text-ink-500 hover:bg-ink-50 dark:border-ink-700 dark:text-ink-400 dark:hover:bg-ink-800/50'
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TransferCandidateRow({
-  candidate,
-  decision,
-  onDecision,
-}: {
-  candidate: TransferCandidate;
-  decision: TransferDecision;
-  onDecision: (decision: TransferDecision) => void;
-}) {
-  return (
-    <div className="rounded-xl border border-ink-200 p-3 dark:border-ink-800">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span
-            className={`badge ${
-              candidate.confidence === 'high'
-                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                : 'bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300'
-            }`}
-          >
-            {candidate.confidence === 'high' ? 'Alta confiança' : 'Possível transferência'}
-          </span>
-          {candidate.ambiguous && (
-            <span className="badge bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-              Ambíguo
-            </span>
-          )}
-        </div>
-        <span className="text-[11px] text-ink-400">
-          {candidate.dayDistance === 0
-            ? 'Mesma data'
-            : `${candidate.dayDistance} dia(s) de diferença`}
-        </span>
-      </div>
-
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-        <PartyMini party={candidate.outgoing} tone="out" />
-        <PartyMini party={candidate.incoming} tone="in" />
-      </div>
-
-      <ul className="mt-2 space-y-0.5">
-        {candidate.reasons.map((reason) => (
-          <li key={reason} className="text-[11px] text-ink-500 dark:text-ink-400">
-            • {reason}
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5">
-        {DECISION_OPTIONS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onDecision(option.value)}
-            className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
-              decision === option.value
-                ? option.active
-                : 'border-ink-200 text-ink-500 hover:bg-ink-50 dark:border-ink-700 dark:text-ink-400 dark:hover:bg-ink-800/50'
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function CorrectionModal({
-  row,
-  initial,
-  onClose,
-  onSave,
-  onReject,
-}: {
-  row: PreviewRow;
-  initial: Record<ImportField, string>;
-  onClose: () => void;
-  onSave: (values: Record<ImportField, string>) => void;
-  onReject: () => void;
-}) {
-  const [values, setValues] = useState<Record<ImportField, string>>(initial);
-
-  const update = (field: ImportField, value: string) => {
-    setValues((current) => ({ ...current, [field]: value }));
-  };
-
-  return (
-    <Modal
-      title={`Corrigir linha ${row.rowNumber}`}
-      description="A correção será aplicada somente a esta linha e a prévia será recalculada."
-      size="lg"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="danger-soft" onClick={onReject}>
-            <Ban className="h-3.5 w-3.5" />
-            Ignorar linha
-          </Button>
-          <div className="flex-1" />
-          <Button onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" onClick={() => onSave(values)}>
-            Aplicar correção
-          </Button>
-        </>
-      }
-    >
-      {row.errors.length > 0 && (
-        <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
-          <p className="mb-1 font-medium">Erros encontrados:</p>
-          <ul className="list-inside list-disc space-y-0.5">
-            {row.errors.map((error) => (
-              <li key={error}>{error}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <div className="grid gap-4 sm:grid-cols-2">
-        {FIELD_CONFIG.map((config) => (
-          <Field
-            key={config.field}
-            label={config.label}
-            required={config.required}
-            className={config.field === 'description' ? 'sm:col-span-2' : ''}
-            hint={
-              config.field === 'amount'
-                ? 'Aceita -R$ 500,00, R$ 1.250,50 e -R$ 500.00'
-                : config.field === 'installments'
-                  ? 'Ex.: 1/12 ou 12x'
-                  : config.field === 'purchaseDate'
-                    ? 'DD/MM/AAAA'
-                    : config.field === 'dueDate'
-                      ? 'Opcional: calculado pela data de compra e parcela'
-                      : undefined
-            }
-          >
-            <input
-              className="input"
-              value={values[config.field] ?? ''}
-              onChange={(event) => update(config.field, event.target.value)}
-            />
-          </Field>
-        ))}
-      </div>
-    </Modal>
-  );
-}
-
-function TabButton({
-  active,
-  label,
-  count,
-  tone,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  count: number;
-  tone: 'ink' | 'emerald' | 'amber' | 'rose' | 'violet';
-  onClick: () => void;
-}) {
-  const toneClasses = {
-    ink: 'bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300',
-    emerald: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-    amber: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-    rose: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
-    violet: 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300',
-  }[tone];
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium transition ${
-        active
-          ? 'bg-white text-ink-900 shadow-sm dark:bg-ink-800 dark:text-white'
-          : 'text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-white'
-      }`}
-    >
-      {label}
-      <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${toneClasses}`}>{count}</span>
-    </button>
-  );
-}
-
-function fieldInitialValue(row: PreviewRow, field: ImportField): string {
-  if (field === 'installments') {
-    if (row.values.installmentNumber !== null || row.values.installmentTotal !== null) {
-      return formatInstallments(row.values.installmentNumber, row.values.installmentTotal);
-    }
-    return row.raw.installments ?? '';
-  }
-  if (field === 'description') return row.values.description || row.raw.description || '';
-  if (field === 'paymentMethod') return row.values.paymentMethod || row.raw.paymentMethod || '';
-  if (field === 'category') return row.values.category || row.raw.category || '';
-  return row.raw[field] ?? '';
-}
-
-function sameText(left: unknown, right: unknown): boolean {
-  return String(left ?? '').trim() === String(right ?? '').trim();
-}
-
-type DuplicateFieldKey =
-  | 'description'
-  | 'dates'
-  | 'amount'
-  | 'payment'
-  | 'category'
-  | 'installments';
-
-const DUPLICATE_FIELDS: { key: DuplicateFieldKey; label: string }[] = [
-  { key: 'description', label: 'Descrição' },
-  { key: 'dates', label: 'Datas' },
-  { key: 'amount', label: 'Valor' },
-  { key: 'payment', label: 'Pagamento' },
-  { key: 'category', label: 'Categoria' },
-  { key: 'installments', label: 'Parcelas' },
-];
-
-interface DuplicateGroup {
-  key: string;
-  kind: 'exact' | 'probable' | 'mixed';
-  rows: PreviewRow[];
-  existing: DuplicateCounterpart | null;
-  reasons: string[];
-}
-
-type DuplicateColumn =
-  | { id: string; source: 'file'; row: PreviewRow }
-  | { id: string; source: 'database'; counterpart: DuplicateCounterpart };
-
-function duplicateGroupSignature(rows: PreviewRow[]): string {
-  const signatures: string[] = [];
-  for (const row of rows) {
-    const duplicate = row.duplicate;
-    if (!duplicate) continue;
-    signatures.push(
-      [
-        row.rowNumber,
-        duplicate.kind,
-        duplicate.source,
-        duplicate.groupKey,
-        duplicate.counterpartRowNumber ?? '',
-        duplicate.counterpartTransactionId ?? '',
-      ].join(':'),
-    );
-  }
-  return signatures.sort().join('|');
-}
-
-function fileDuplicateField(row: PreviewRow, field: DuplicateFieldKey): string {
-  switch (field) {
-    case 'description':
-      return row.values.description || row.raw.description || '—';
-    case 'dates': {
-      const purchaseDate = row.values.purchaseDate
-        ? formatDateBR(row.values.purchaseDate)
-        : row.raw.purchaseDate || '—';
-      const dueDate = row.values.dueDate
-        ? formatDateBR(row.values.dueDate)
-        : row.raw.dueDate || '—';
-      return `${purchaseDate} · ${dueDate}`;
-    }
-    case 'amount':
-      return row.values.amountCents !== null
-        ? formatBRL(row.values.amountCents)
-        : row.raw.amount || '—';
-    case 'payment':
-      return row.values.paymentMethod || row.raw.paymentMethod || '—';
-    case 'category':
-      return row.values.category || row.raw.category || '—';
-    case 'installments':
-      if (row.values.installmentNumber !== null || row.values.installmentTotal !== null) {
-        return formatInstallments(
-          row.values.installmentNumber,
-          row.values.installmentTotal,
-        );
-      }
-      return row.raw.installments || '—';
-  }
-}
-
-function databaseDuplicateField(
-  counterpart: DuplicateCounterpart,
-  field: DuplicateFieldKey,
-): string {
-  switch (field) {
-    case 'description':
-      return counterpart.description || '—';
-    case 'dates':
-      return `${formatDateBR(counterpart.purchaseDate)} · ${formatDateBR(counterpart.dueDate)}`;
-    case 'amount':
-      return formatBRL(counterpart.amountCents);
-    case 'payment':
-      return counterpart.paymentMethod || '—';
-    case 'category':
-      return counterpart.category || '—';
-    case 'installments':
-      return counterpart.installmentNumber !== null || counterpart.installmentTotal !== null
-        ? formatInstallments(counterpart.installmentNumber, counterpart.installmentTotal)
-        : '—';
-  }
-}
-
-function duplicateColumnValue(column: DuplicateColumn, field: DuplicateFieldKey): string {
-  return column.source === 'file'
-    ? fileDuplicateField(column.row, field)
-    : databaseDuplicateField(column.counterpart, field);
-}
-
-function decisionSummary(selected: number, ignored: number): string {
-  const imported =
-    selected === 0
-      ? 'Nenhum registro será importado'
-      : selected === 1
-        ? '1 registro será importado'
-        : `${selected} registros serão importados`;
-  const skipped =
-    ignored === 0
-      ? 'nenhum será ignorado'
-      : ignored === 1
-        ? '1 será ignorado'
-        : `${ignored} serão ignorados`;
-  return `${imported}; ${skipped}.`;
-}
-
-function DuplicateGroupCard({
-  group,
-  rejected,
-  onInclude,
-  onExclude,
-  onIncludeOnly,
-  onIncludeAll,
-  onExcludeAll,
-  onEdit,
-}: {
-  group: DuplicateGroup;
-  rejected: Set<number>;
-  onInclude: (rowNumber: number) => void;
-  onExclude: (rowNumber: number) => void;
-  onIncludeOnly: (rowNumbers: number[], chosen: number) => void;
-  onIncludeAll: (rowNumbers: number[]) => void;
-  onExcludeAll: (rowNumbers: number[]) => void;
-  onEdit: (row: PreviewRow) => void;
-}) {
-  const [open, setOpen] = useState(true);
-  const columns: DuplicateColumn[] = [
-    ...(group.existing
-      ? [
-          {
-            id: `db:${group.existing.transactionId ?? 'existing'}`,
-            source: 'database' as const,
-            counterpart: group.existing,
-          },
-        ]
-      : []),
-    ...group.rows.map((row) => ({
-      id: `file:${row.rowNumber}`,
-      source: 'file' as const,
-      row,
-    })),
-  ];
-  const rowNumbers = group.rows.map((row) => row.rowNumber);
-  const selectedRows = group.rows.filter((row) => !rejected.has(row.rowNumber));
-  const selectedCount = selectedRows.length;
-  const ignoredCount = group.rows.length - selectedCount;
-  const allSelected = group.rows.length > 0 && selectedCount === group.rows.length;
-  const noneSelected = selectedCount === 0;
-  const firstRowNumber = group.rows[0]?.rowNumber;
-  const divergences = Object.fromEntries(
-    DUPLICATE_FIELDS.map((field) => {
-      const values = columns.map((column) => duplicateColumnValue(column, field.key));
-      return [field.key, values.some((value) => !sameText(value, values[0]))];
-    }),
-  ) as Record<DuplicateFieldKey, boolean>;
-  const hasDivergence = DUPLICATE_FIELDS.some((field) => divergences[field.key]);
-  const kindLabel =
-    group.kind === 'exact'
-      ? 'Duplicidade exata'
-      : group.kind === 'probable'
-        ? 'Duplicidade provável'
-        : 'Exata e provável';
-  const kindClass =
-    group.kind === 'exact'
-      ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-      : group.kind === 'probable'
-        ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
-        : 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300';
-
-  return (
-    <section
-      aria-label={`Grupo de duplicidade com ${group.rows.length} linha(s) do arquivo${
-        group.existing ? ' e 1 registro já cadastrado' : ''
-      }`}
-      className="overflow-hidden rounded-xl border border-ink-200 dark:border-ink-800"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-200 bg-ink-50/50 px-3 py-2.5 dark:border-ink-800 dark:bg-ink-950/20">
-        <div className="flex min-w-0 items-start gap-2">
-          <button
-            type="button"
-            onClick={() => setOpen((current) => !current)}
-            className="icon-btn mt-0.5 h-6 w-6 text-ink-400"
-            aria-expanded={open}
-            aria-label={open ? 'Recolher grupo de duplicidade' : 'Expandir grupo de duplicidade'}
-          >
-            <ChevronDown
-              className={`h-3.5 w-3.5 transition-transform ${open ? '' : '-rotate-90'}`}
-            />
-          </button>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className={`badge ${kindClass}`}>{kindLabel}</span>
-              <span className="text-[11px] text-ink-500 dark:text-ink-400">
-                {group.rows.length === 1
-                  ? '1 linha do arquivo'
-                  : `${group.rows.length} linhas do arquivo`}
-                {group.existing ? ' · 1 já cadastrado' : ''}
-              </span>
-              {hasDivergence ? (
-                <span className="badge bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                  Campos divergentes
-                </span>
-              ) : (
-                <span className="badge bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                  Dados equivalentes
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-[10px] text-ink-400" title={group.reasons.join(' ')}>
-              {group.reasons.join(' · ')}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => firstRowNumber !== undefined && onIncludeOnly(rowNumbers, firstRowNumber)}
-            disabled={firstRowNumber === undefined}
-            title="Manter a primeira linha do arquivo e ignorar as demais"
-          >
-            Manter primeiro
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => onIncludeAll(rowNumbers)}
-            disabled={allSelected || group.rows.length === 0}
-          >
-            Importar todos
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onExcludeAll(rowNumbers)}
-            disabled={noneSelected || group.rows.length === 0}
-          >
-            Ignorar todos
-          </Button>
-        </div>
-      </div>
-
-      {open && (
-        <div
-          className="overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
-          tabIndex={0}
-          role="region"
-          aria-label={`Comparação de ${group.rows.length} linha(s) do arquivo${
-            group.existing ? ' com registro já cadastrado' : ''
-          }`}
-        >
-          <table
-            className="w-full border-collapse"
-            style={{ minWidth: `${150 + columns.length * 220}px` }}
-          >
-            <thead>
-              <tr>
-                <th
-                  scope="col"
-                  className="sticky left-0 z-10 w-[150px] border-b border-r border-ink-200 bg-ink-50 px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-ink-400 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-400"
-                >
-                  Campo
-                </th>
-                {columns.map((column) => {
-                  if (column.source === 'database') {
-                    return (
-                      <th
-                        key={column.id}
-                        scope="col"
-                        className="min-w-[220px] border-b border-r border-ink-200 bg-emerald-50/40 px-3 py-2 text-left align-top dark:border-ink-800 dark:bg-emerald-950/20"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <Database className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span className="text-[11px] font-semibold text-ink-800 dark:text-ink-100">
-                            Já cadastrado
-                          </span>
-                        </div>
-                        <p
-                          className="mt-0.5 text-[10px] text-ink-400"
-                          title={
-                            column.counterpart.importedAt
-                              ? `Importado em ${formatDateTimeBR(column.counterpart.importedAt)}`
-                              : undefined
-                          }
-                        >
-                          Origem: banco ·{' '}
-                          {column.counterpart.transactionId !== null
-                            ? `lançamento #${column.counterpart.transactionId}`
-                            : 'registro existente'}
-                          {column.counterpart.importBatchId !== null
-                            ? ` · lote #${column.counterpart.importBatchId}`
-                            : ''}
-                        </p>
-                        <p className="mt-0.5 text-[10px] text-ink-400">
-                          Referência; não será importado.
-                        </p>
-                      </th>
-                    );
-                  }
-
-                  const checked = !rejected.has(column.row.rowNumber);
-                  return (
-                    <th
-                      key={column.id}
-                      scope="col"
-                      className="min-w-[220px] border-b border-r border-ink-200 bg-ink-50/60 px-3 py-2 text-left align-top dark:border-ink-800 dark:bg-ink-900/40"
-                    >
-                      <label className="flex cursor-pointer items-start gap-2">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(event) =>
-                            event.target.checked
-                              ? onInclude(column.row.rowNumber)
-                              : onExclude(column.row.rowNumber)
-                          }
-                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-ink-300 accent-blue-600"
-                          aria-label={`Importar linha ${column.row.rowNumber}`}
-                        />
-                        <span className="min-w-0">
-                          <span className="block text-[11px] font-semibold text-ink-800 dark:text-ink-100">
-                            Linha {column.row.rowNumber}
-                          </span>
-                          <span className="block text-[10px] text-ink-400">Origem: arquivo</span>
-                        </span>
-                      </label>
-                      <span
-                        className={`badge mt-1 ${
-                          checked
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                            : 'bg-ink-100 text-ink-500 dark:bg-ink-800 dark:text-ink-400'
-                        }`}
-                      >
-                        {checked ? 'Importar' : 'Ignorar'}
-                      </span>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {DUPLICATE_FIELDS.map((field) => {
-                const divergent = divergences[field.key];
-                return (
-                  <tr key={field.key}>
-                    <th
-                      scope="row"
-                      className="sticky left-0 z-10 border-b border-r border-ink-200 bg-white px-3 py-1.5 text-left text-[10px] font-medium uppercase tracking-wider text-ink-400 dark:border-ink-800 dark:bg-ink-900"
-                    >
-                      {field.label}
-                    </th>
-                    {columns.map((column) => (
-                      <td
-                        key={column.id}
-                        className={`border-b border-r border-ink-200 px-3 py-1.5 text-[11px] dark:border-ink-800 ${
-                          divergent
-                            ? 'bg-amber-50/80 font-medium text-amber-900 dark:bg-amber-950/30 dark:text-amber-100'
-                            : column.source === 'database'
-                              ? 'bg-emerald-50/20 text-ink-500 dark:bg-emerald-950/10 dark:text-ink-400'
-                              : 'text-ink-600 dark:text-ink-300'
-                        }`}
-                      >
-                        {duplicateColumnValue(column, field.key)}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-              <tr>
-                <th
-                  scope="row"
-                  className="sticky left-0 z-10 border-r border-ink-200 bg-white px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-ink-400 dark:border-ink-800 dark:bg-ink-900"
-                >
-                  Ações
-                </th>
-                {columns.map((column) => (
-                  <td
-                    key={column.id}
-                    className={`border-r border-ink-200 px-3 py-2 dark:border-ink-800 ${
-                      column.source === 'database'
-                        ? 'bg-emerald-50/20 dark:bg-emerald-950/10'
-                        : ''
-                    }`}
-                  >
-                    {column.source === 'file' ? (
-                      <Button size="sm" variant="ghost" onClick={() => onEdit(column.row)}>
-                        <Pencil className="h-3 w-3" />
-                        Editar registro
-                      </Button>
-                    ) : (
-                      <span className="text-[10px] text-ink-400">Somente referência</span>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-200 px-3 py-2 dark:border-ink-800">
-        <p
-          className={`text-[11px] font-medium ${
-            selectedCount > 0
-              ? 'text-emerald-700 dark:text-emerald-300'
-              : 'text-amber-700 dark:text-amber-300'
-          }`}
-          aria-live="polite"
-        >
-          {decisionSummary(selectedCount, ignoredCount)}
-        </p>
-        <p className="text-[10px] text-ink-400">
-          {group.existing
-            ? 'O registro já cadastrado permanece e não é importado novamente.'
-            : 'A seleção vale apenas para este grupo.'}
-        </p>
-      </div>
-    </section>
-  );
-}
-
-function ErrorRowCard({
-  row,
-  draft,
-  valueFor,
-  rejected,
-  onDraftChange,
-  onApply,
-  onSuggestion,
-  onCorrection,
-  onToggleRejected,
-}: {
-  row: PreviewRow;
-  draft: Partial<Record<ImportField, string>>;
-  valueFor: (field: ImportField) => string;
-  rejected: boolean;
-  onDraftChange: (field: ImportField, value: string) => void;
-  onApply: () => void;
-  onSuggestion: (suggestion: RowSuggestion) => void;
-  onCorrection: () => void;
-  onToggleRejected: () => void;
-}) {
-  const fields = [...new Set(row.issues.map((issue) => issue.field))];
-  const hasDraft = Object.keys(draft).length > 0;
-
-  return (
-    <div
-      className={`rounded-xl border p-3 ${
-        rejected
-          ? 'border-ink-200 bg-ink-50/40 opacity-80 dark:border-ink-800 dark:bg-ink-900/40'
-          : 'border-rose-200 bg-rose-50/20 dark:border-rose-900/50 dark:bg-rose-950/10'
-      }`}
-    >
-      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-[12px] font-semibold text-ink-800 dark:text-ink-100">
-            Linha {row.rowNumber} · {row.raw.description || 'Sem descrição'}
-          </p>
-          <ul className="mt-1 space-y-0.5">
-            {row.issues.map((issue) => (
-              <li
-                key={`${issue.field}-${issue.message}`}
-                className="text-[11px] text-rose-700 dark:text-rose-300"
-              >
-                • {issue.message}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant="ghost" onClick={onCorrection}>
-            <Pencil className="h-3 w-3" />
-            Todos os campos
-          </Button>
-          {rejected ? (
-            <Button size="sm" variant="secondary" onClick={onToggleRejected}>
-              <Undo2 className="h-3 w-3" />
-              Restaurar
-            </Button>
-          ) : (
-            <Button size="sm" variant="secondary" onClick={onToggleRejected}>
-              <Ban className="h-3 w-3" />
-              Não importar
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {fields.length > 0 && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {fields.map((field) => {
-            const config = FIELD_CONFIG.find((item) => item.field === field);
-            return (
-              <label key={field} className="block">
-                <span className="mb-0.5 block text-[10px] font-medium uppercase tracking-wider text-ink-400">
-                  {config?.label ?? field}
-                </span>
-                <input
-                  className="input h-8 border-rose-300 bg-rose-50/60 text-[12px] focus:border-rose-500 dark:border-rose-800 dark:bg-rose-950/20"
-                  value={valueFor(field)}
-                  onChange={(event) => onDraftChange(field, event.target.value)}
-                />
-              </label>
-            );
-          })}
-        </div>
-      )}
-
-      {row.suggestions.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-ink-400">
-            Sugestões:
-          </span>
-          {row.suggestions.map((suggestion) => (
-            <button
-              key={`${suggestion.number}-${suggestion.total}-${suggestion.label}`}
-              type="button"
-              onClick={() => onSuggestion(suggestion)}
-              className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-medium text-amber-800 transition hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200"
-            >
-              <Wand2 className="mr-1 inline h-3 w-3" />
-              {suggestion.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[10px] text-ink-400">
-          Linha original {row.rowNumber} · referência preservada
-          {row.raw.installments ? ` · coluna Parcelas: ${row.raw.installments}` : ''}
-        </p>
-        <Button size="sm" variant="primary" onClick={onApply} disabled={!hasDraft}>
-          <Check className="h-3 w-3" />
-          Aplicar e revalidar
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function InstallmentRecoverySection({
-  proposals,
-  selected,
-  loading,
-  applying,
-  onLoad,
-  onToggle,
-  onSelectAll,
-  onApply,
-}: {
-  proposals: InstallmentRecoveryProposal[] | null;
-  selected: Set<number>;
-  loading: boolean;
-  applying: boolean;
-  onLoad: () => void;
-  onToggle: (id: number) => void;
-  onSelectAll: () => void;
-  onApply: () => void;
-}) {
-  const selectable = proposals?.filter((proposal) => !proposal.conflict) ?? [];
-  const allSelected = selectable.length > 0 && selectable.every((p) => selected.has(p.transactionId));
-
-  return (
-    <div className="card mt-4 overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-200 px-4 py-3 dark:border-ink-800">
-        <div>
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-ink-900 dark:text-white">
-            <ListChecks className="h-4 w-4 text-blue-500" />
-            Parcelas em lançamentos existentes
-          </h2>
-          <p className="mt-0.5 text-[11px] text-ink-400">
-            Procura parcelas ausentes ou incompletas que possam ser recuperadas pela descrição.
-            Nada é alterado sem confirmação.
-          </p>
-        </div>
-        <Button variant="secondary" size="sm" onClick={onLoad} loading={loading}>
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Verificar parcelas
-        </Button>
-      </div>
-
-      {proposals === null ? (
-        <p className="px-4 py-6 text-center text-[12px] text-ink-400">
-          Use "Verificar parcelas" para analisar os lançamentos já gravados.
-        </p>
-      ) : proposals.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[12px] text-ink-400">
-          Nenhuma parcela recuperável encontrada. Lançamentos sem informação na descrição não são
-          alterados.
-        </p>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-200 bg-ink-50/50 px-4 py-2 dark:border-ink-800 dark:bg-ink-950/20">
-            <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium text-ink-600 dark:text-ink-300">
-              <input
-                type="checkbox"
-                className="h-3.5 w-3.5 rounded accent-blue-600"
-                checked={allSelected}
-                disabled={selectable.length === 0}
-                onChange={onSelectAll}
-              />
-              Selecionar todas as correções sem conflito ({selectable.length})
-            </label>
-            <span className="text-[11px] text-ink-400">
-              {selected.size} selecionada(s)
-            </span>
-          </div>
-          <div className="max-h-[340px] space-y-2 overflow-auto p-3">
-            {proposals.map((proposal) => (
-              <div
-                key={proposal.transactionId}
-                className={`rounded-lg border p-2.5 ${
-                  proposal.conflict
-                    ? 'border-amber-200 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20'
-                    : 'border-ink-200 dark:border-ink-800'
-                }`}
-              >
-                <div className="flex items-start gap-2.5">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 h-3.5 w-3.5 rounded accent-blue-600"
-                    checked={selected.has(proposal.transactionId)}
-                    disabled={proposal.conflict}
-                    onChange={() => onToggle(proposal.transactionId)}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="text-[12px] font-medium text-ink-800 dark:text-ink-100">
-                        {proposal.description}
-                      </p>
-                      {proposal.conflict && (
-                        <span className="badge bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                          Conflito · revise manualmente
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-ink-500 dark:text-ink-400">
-                      Lançamento #{proposal.transactionId} · {formatDateBR(proposal.dueDate)} ·{' '}
-                      atual:{' '}
-                      {proposal.currentNumber !== null || proposal.currentTotal !== null
-                        ? formatInstallments(
-                            proposal.currentNumber,
-                            proposal.currentTotal,
-                          )
-                        : 'sem parcelas'}{' '}
-                      <ArrowRight className="inline h-3 w-3" /> proposto:{' '}
-                      <strong className="text-ink-700 dark:text-ink-200">
-                        {proposal.proposedNumber}/{proposal.proposedTotal}
-                      </strong>
-                    </p>
-                    <p className="mt-0.5 text-[10px] text-ink-400">
-                      {proposal.reason}
-                      {proposal.previous
-                        ? ` · valor anterior preservado: ${proposal.previous}`
-                        : ' · sem valor anterior'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-200 px-4 py-2.5 dark:border-ink-800">
-            <p className="text-[10px] text-ink-400">
-              A origem "descrição" e o valor anterior ficam registrados em cada lançamento.
-            </p>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={onApply}
-              loading={applying}
-              disabled={selected.size === 0 || applying}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Aplicar {selected.size} correção(ões)
-            </Button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
+const STEPS = ['Colunas e conta', 'Categorias', 'Revisão e importação'];
 
 export function TransactionsImportPage() {
   const { meta, refresh: refreshMeta } = useMeta();
@@ -1238,6 +97,7 @@ export function TransactionsImportPage() {
   const [syncedIdentity, setSyncedIdentity] = useState('');
 
   const [file, setFile] = useState<File | null>(null);
+  const [step, setStep] = useState(0);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>({});
   const [overrides, setOverrides] = useState<ImportOverrides>({});
@@ -1422,6 +282,7 @@ export function TransactionsImportPage() {
     previewRequest.current += 1;
     previousPreview.current = null;
     setFile(null);
+    setStep(0);
     setPreview(null);
     setMapping({});
     setOverrides({});
@@ -1459,6 +320,7 @@ export function TransactionsImportPage() {
     }
     previousPreview.current = null;
     setFile(selectedFile);
+    setStep(0);
     setPreview(null);
     setMapping({});
     setOverrides({});
@@ -2103,6 +965,12 @@ export function TransactionsImportPage() {
     } as Record<ImportField, string>;
   }, [correction, overrides, inlineDrafts]);
 
+  // Sem colunas obrigatórias e conta de destino não há o que revisar adiante.
+  const canAdvance =
+    !!preview &&
+    preview.mappingErrors.length === 0 &&
+    (!needsDestinationAccount || destinationPaymentMethodId !== null);
+
   return (
     <div>
       <PageHeader
@@ -2223,6 +1091,27 @@ export function TransactionsImportPage() {
 
           {preview && (
             <>
+              <nav aria-label="Etapas da importação" className="flex flex-wrap gap-2">
+                {STEPS.map((label, index) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => setStep(index)}
+                    disabled={index > 0 && !canAdvance}
+                    aria-current={step === index ? 'step' : undefined}
+                    className={`rounded-lg border px-3 py-1.5 text-[12px] font-medium transition disabled:opacity-50 ${
+                      step === index
+                        ? 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300'
+                        : 'border-ink-200 text-ink-600 dark:border-ink-700 dark:text-ink-300'
+                    }`}
+                  >
+                    {index + 1}. {label}
+                  </button>
+                ))}
+              </nav>
+
+              {/* As etapas só ficam escondidas: o estado de cada uma é preservado. */}
+              <div hidden={step !== 0} className="space-y-4">
               <div className="card overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-200 px-4 py-3 dark:border-ink-800">
                   <div>
@@ -2409,6 +1298,14 @@ export function TransactionsImportPage() {
                 </div>
               )}
 
+              </div>
+
+              <div hidden={step !== 1} className="space-y-4">
+              {reviewCategoryGroups.length === 0 && (
+                <p className="card px-4 py-8 text-center text-[12px] text-ink-400">
+                  Nenhuma categoria para revisar neste arquivo.
+                </p>
+              )}
               {reviewCategoryGroups.length > 0 && (
                 <div className="card overflow-hidden">
                   <div className="border-b border-ink-200 px-4 py-3 dark:border-ink-800">
@@ -2547,6 +1444,9 @@ export function TransactionsImportPage() {
                 </div>
               )}
 
+              </div>
+
+              <div hidden={step !== 2} className="space-y-4">
               <div className="card overflow-hidden">
                 <div className="flex flex-wrap items-center gap-3 border-b border-ink-200 px-4 py-3 dark:border-ink-800">
                   <div>
@@ -3045,6 +1945,20 @@ export function TransactionsImportPage() {
                   </div>
                 </div>
               )}
+              </div>
+
+              <div className="flex justify-between gap-2">
+                <Button variant="secondary" onClick={() => setStep(step - 1)} disabled={step === 0}>
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Voltar
+                </Button>
+                {step < STEPS.length - 1 && (
+                  <Button variant="primary" onClick={() => setStep(step + 1)} disabled={!canAdvance}>
+                    Avançar
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
             </>
           )}
         </div>

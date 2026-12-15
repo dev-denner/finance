@@ -13,7 +13,7 @@ import { payBillsWithOneTransaction } from '../bills/bulk';
 import { payBill } from '../bills/payments';
 import { detectBillCandidates, detectCandidates } from './candidates';
 import { assertValidCategoryDecisions, buildDecisionsMap, effectiveCategoryName, effectivePaymentMethodName, lookupNames } from './decisions';
-import { loadDatabaseComparisons, transactionFingerprint } from './duplicates';
+import { fileDuplicateKey, loadDatabaseComparisons, transactionFingerprint } from './duplicates';
 import { effectiveMapping, mappingProblems } from './mapping';
 import { parseRowFields, rawMap } from './parse-row';
 import { applyTemplateMapping, findTemplateById } from './templates';
@@ -70,7 +70,7 @@ export function importWorkbook(
         ? null
         : (row.meta[installmentsIndex] ?? null);
     const parsed = parseRowFields({ ...raw, ...override }, { installmentsMeta });
-    return { rowNumber: row.rowNumber, parsed };
+    return { rowNumber: row.rowNumber, bankId: row.bankId, parsed };
   });
 
   const accepted: typeof parsedRows = [];
@@ -81,11 +81,10 @@ export function importWorkbook(
   let explicitRejections = 0;
 
   for (const row of parsedRows) {
-    if (rejected.has(row.rowNumber)) {
-      explicitRejections += 1;
-      continue;
-    }
+    const isRejected = rejected.has(row.rowNumber);
+    if (isRejected) explicitRejections += 1;
     if (row.parsed.errors.length > 0) {
+      if (isRejected) continue;
       invalidRows += 1;
       errors.push({ rowNumber: row.rowNumber, errors: row.parsed.errors });
       continue;
@@ -110,9 +109,12 @@ export function importWorkbook(
       installmentTotal: values.installmentTotal,
       transfer: values.transfer,
     });
-    const isDuplicate =
-      databaseComparisons.exact.has(fingerprint) || fileFingerprints.has(fingerprint);
-    fileFingerprints.add(fingerprint);
+    // Mesma contagem da prévia: linha recusada também consome o seu par no banco.
+    const inDatabase = databaseComparisons.exact.get(fingerprint)?.shift() !== undefined;
+    const fileKey = fileDuplicateKey(fingerprint, row.bankId);
+    const isDuplicate = inDatabase || fileFingerprints.has(fileKey);
+    fileFingerprints.add(fileKey);
+    if (isRejected) continue;
     if (isDuplicate) duplicateRows += 1;
 
     if (isDuplicate) {

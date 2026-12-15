@@ -480,12 +480,14 @@ No OFX, cada lançamento vira uma linha com a data do extrato (como data da comp
 **Formatos de banco reconhecidos** (perfis): quando o arquivo é de um banco conhecido, a prévia mostra o formato ao lado do nome do arquivo, mapeia as colunas sozinha e resume as descrições do banco. Hoje: **Nubank · conta corrente**, no CSV (`Data,Valor,Identificador,Descrição`) e no OFX; **Inter · conta corrente**, no CSV (o cabeçalho `Data Lançamento;Histórico;Descrição;Valor;Saldo` é achado depois das linhas de conta, período e saldo, e Histórico + Descrição viram a descrição) e no OFX. O arquivo TXT do Inter (CNAB) não é lido: use o CSV ou o OFX. "Transferência enviada pelo Pix - FULANO - CPF - BANCO Agência… Conta…" vira "Pix enviado - FULANO"; "Pagamento de boleto efetuado - X" vira "Boleto - X"; "Compra no débito - X" vira "Débito - X"; no Inter, `Pix enviado: "Cp :…-FULANO"` vira "Pix enviado - FULANO" e "Pagamento efetuado" vira "Pagamento"; o resto fica como veio. Um modelo de mapeamento salvo para o mesmo cabeçalho tem prioridade sobre o perfil. A duplicidade continua pegando lançamentos importados antes com a descrição longa (mesma data, valor e conta).
 
 1. Em **Importações**, escolha **Importar movimentações** e arraste o arquivo ou clique para selecionar.
+A tela é um assistente em três etapas; **Voltar** e **Avançar** mantêm o que já foi decidido.
+
 2. Confira o mapeamento das colunas. Obrigatórias: **Compra** (ou **Lançamento**) e **Valor**. **Data Compra** e **Vencimento** são opcionais, mas a linha precisa de pelo menos uma data válida.
-3. Se alguma linha ficar sem conta/pagamento (arquivo sem a coluna ou célula vazia), escolha a **conta de destino do lote** antes de confirmar.
-4. Revise a prévia. Linhas com erro podem ser corrigidas ou rejeitadas individualmente.
-5. Se houver pares candidatos de transferência, revise cada par lado a lado e escolha **Confirmar**, **Rejeitar** ou **Pendente**.
+3. Se alguma linha ficar sem conta/pagamento (arquivo sem a coluna ou célula vazia), escolha a **conta de destino do lote** (só então dá para avançar).
+4. Revise as **sugestões de categoria** agrupadas por categoria de origem.
+5. Revise a prévia. Linhas com erro podem ser corrigidas ou rejeitadas individualmente.
+6. Se houver pares candidatos de transferência, revise cada par lado a lado e escolha **Confirmar**, **Rejeitar** ou **Pendente**.
    Na aba **Contas a pagar**, confira as saídas do arquivo que parecem pagar uma conta em aberto (valor igual ao previsto, ou dentro da faixa mín./máx. da recorrência, e até 5 dias do vencimento). Confirmar marca a conta como paga com aquele lançamento. **Pares de alta confiança (valor exato e descrição parecida) e sem disputa já vêm confirmados**: se você importar sem mudá-los, a conta é marcada como paga. Os demais ficam pendentes e só são vinculados se você confirmar. Uma linha só paga uma conta e uma conta só é paga por uma linha.
-6. Revise as **sugestões de categoria** agrupadas por categoria de origem.
 7. Escolha o tratamento de duplicidades e confirme a importação.
 
 ### Datas: informadas e estimadas
@@ -530,7 +532,7 @@ Antes de criar uma categoria, o importador procura uma existente em camadas: cor
 
 - Valores como `-R$ 500,00`, `R$ 1.250,50` e `-R$ 500.00` são aceitos conforme o formato detectado. Formatos ambíguos, como `1,250`, são rejeitados em vez de adivinhados.
 - Categorias e formas de pagamento inexistentes são criadas automaticamente, preservando o nome original de exibição e ignorando diferenças de caixa, acentos e espaços redundantes.
-- A duplicidade é detectada por uma impressão digital dos campos do lançamento, incluindo a conta de destino e a categoria resolvida. Assim, reimportar o mesmo arquivo com as mesmas decisões é idempotente. Por padrão, duplicidades são ignoradas; desmarque a opção para importá-las mesmo assim.
+- A duplicidade é detectada por uma impressão digital dos campos do lançamento, incluindo a conta de destino e a categoria resolvida. Assim, reimportar o mesmo arquivo com as mesmas decisões é idempotente. Por padrão, duplicidades são ignoradas; desmarque a opção para importá-las mesmo assim. Operações iguais no mesmo dia (mesmo valor e descrição) não se confundem quando o arquivo traz identificadores diferentes (OFX e CSV do Nubank), e cada lançamento já gravado explica uma única linha do arquivo.
 - A importação inteira roda em uma transação do SQLite. O arquivo original não é armazenado nem alterado.
 - Cada importação de movimentações gera um registro com total, importados e rejeitados. O histórico central de **Importações** combina esses lotes com cada compra importada, identificando tipo, data, quantidade processada e resultado. Não há tabela nova de histórico de compras: cada compra persistida já é o próprio registro da importação.
 

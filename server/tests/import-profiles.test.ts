@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseHandle } from '../src/db/client';
-import { cleanInterDescription, cleanNubankDescription, detectCsvProfile, importWorkbook, parseOfx, previewImport } from '../src/services/import';
+import { cleanInterDescription, cleanNubankDescription, detectCsvProfile, detectOfxProfile, importWorkbook, parseOfx, previewImport } from '../src/services/import';
 import { ensureLookup } from '../src/services/lookups';
 import { createTestDatabase } from './helpers';
 
@@ -167,9 +167,49 @@ describe('perfil Inter', () => {
     expect(preview.rows.map((row) => row.values.description)).toEqual(['Pix enviado - Fulano de Tal', 'Pagamento - PLANO EXEMPLO S A']);
   });
 
+  it('colunas vazias no fim não impedem o reconhecimento; "Banco Internacional" não é o Inter', () => {
+    const headers = ['Data Lançamento', 'Histórico', 'Descrição', 'Valor', 'Saldo', '', 'Coluna G'];
+    expect(detectCsvProfile(headers)?.profile.id).toBe('inter-checking');
+    expect(detectOfxProfile({ kind: 'bank', bankId: null, fid: null, org: 'Banco Internacional' })).toBeNull();
+  });
+
   it('o delimitador vem da primeira linha que tem um (o título solto não confunde)', () => {
     const csv = ['Relatório', 'Data;Compra;Valor', '01/10/2026;Padaria, centro;-10,50'].join('\n');
     const preview = previewImport(handle.db, Buffer.from(csv, 'utf8'), 'r.csv');
     expect(preview.rows[0].values).toMatchObject({ description: 'Padaria, centro', amountCents: -1050 });
+  });
+});
+
+describe('duplicidade com operações iguais', () => {
+  let handle: DatabaseHandle;
+  let account: number;
+  beforeEach(() => {
+    handle = createTestDatabase();
+    account = ensureLookup(handle.db, 'payment', 'Conta Teste').id;
+  });
+  afterEach(() => handle.sqlite.close());
+
+  const csv = (...ids: string[]) =>
+    Buffer.from(['Data,Valor,Identificador,Descrição', ...ids.map((id) => `05/10/2026,-25.90,${id},Padaria`)].join('\n'), 'utf8');
+  const run = (buffer: Buffer, extra: { rejectedRows?: number[] } = {}) =>
+    importWorkbook(handle.db, buffer, 'nu.csv', { mapping: {}, destinationPaymentMethodId: account, skipDuplicates: true, ...extra });
+  const kinds = (buffer: Buffer) =>
+    previewImport(handle.db, buffer, 'nu.csv', undefined, undefined, 3, undefined, { destinationPaymentMethodId: account }).rows.map(
+      (row) => row.duplicate?.kind ?? null,
+    );
+
+  it('identificadores diferentes são dois lançamentos; o mesmo identificador é repetição', () => {
+    expect(kinds(csv('a', 'b'))).toEqual([null, null]);
+    expect(kinds(csv('a', 'a'))).toEqual([null, 'exact']);
+    expect(run(csv('a', 'b')).importedRows).toBe(2);
+    expect(run(csv('a', 'b')).importedRows).toBe(0);
+  });
+
+  it('cada lançamento gravado explica só uma linha, mesmo com linha recusada', () => {
+    run(csv('a'));
+    expect(kinds(csv('a', 'b'))[0]).toBe('exact');
+    expect(kinds(csv('a', 'b'))[1]).toBeNull();
+    expect(run(csv('a', 'b'), { rejectedRows: [2] }).importedRows).toBe(1);
+    expect(kinds(csv('a', 'b'))).toEqual(['exact', 'exact']);
   });
 });
