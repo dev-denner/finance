@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseHandle } from '../src/db/client';
-import { cleanInterDescription, cleanNubankDescription, detectCsvProfile, importWorkbook, parseOfx, previewImport } from '../src/services/import';
+import { cleanInterDescription, cleanNubankDescription, detectCsvProfile, detectOfxProfile, importWorkbook, parseOfx, previewImport } from '../src/services/import';
 import { ensureLookup } from '../src/services/lookups';
 import { createTestDatabase } from './helpers';
 
@@ -165,6 +165,12 @@ describe('perfil Inter', () => {
     const preview = previewImport(handle.db, Buffer.from(INTER_OFX, 'latin1'), 'Extrato-OFX.ofx');
     expect(preview.profile?.id).toBe('inter-checking');
     expect(preview.rows.map((row) => row.values.description)).toEqual(['Pix enviado - Fulano de Tal', 'Pagamento - PLANO EXEMPLO S A']);
+  });
+
+  it('colunas vazias no fim não impedem o reconhecimento; "Banco Internacional" não é o Inter', () => {
+    const headers = ['Data Lançamento', 'Histórico', 'Descrição', 'Valor', 'Saldo', '', 'Coluna G'];
+    expect(detectCsvProfile(headers)?.profile.id).toBe('inter-checking');
+    expect(detectOfxProfile({ kind: 'bank', bankId: null, fid: null, org: 'Banco Internacional' })).toBeNull();
   });
 
   it('o delimitador vem da primeira linha que tem um (o título solto não confunde)', () => {

@@ -62,13 +62,9 @@ export function cleanNubankDescription(text: string): string {
 export function cleanInterDescription(text: string): string {
   const value = text.replace(/\s+/g, ' ').trim();
   const quoted = /^([^:"]+):\s*"(?:Cp\s*:\s*\d+-)?(.+?)"$/.exec(value);
-  const [kind, party] = quoted
-    ? [quoted[1].trim(), quoted[2].trim()]
-    : (() => {
-        const split = /^(.+?) - (.+)$/.exec(value);
-        return split ? [split[1].trim(), split[2].trim()] : [value, ''];
-      })();
-  if (!party) return value;
+  const match = quoted ?? /^(.+?) - (.+)$/.exec(value);
+  if (!match) return value;
+  const [kind, party] = [match[1].trim(), match[2].trim()];
   const label = /^pagamento efetuado$/i.test(kind) ? 'Pagamento' : kind;
   return `${label} - ${party}`;
 }
@@ -110,7 +106,7 @@ const PROFILES: ProfileDefinition[] = [
       transfer: null,
     },
     combineDescription: [1, 2],
-    ofx: { kind: 'bank', bankIds: ['077', '0077', '77'], org: /INTERMEDIUM|BANCO INTER/i },
+    ofx: { kind: 'bank', bankIds: ['077', '0077', '77'], org: /INTERMEDIUM|BANCO INTER\b/i },
     cleanDescription: cleanInterDescription,
   },
 ];
