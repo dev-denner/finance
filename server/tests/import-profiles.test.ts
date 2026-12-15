@@ -208,7 +208,7 @@ describe('duplicidade com operações iguais', () => {
   it('cada lançamento gravado explica só uma linha, mesmo com linha recusada', () => {
     run(csv('a'));
     expect(kinds(csv('a', 'b'))[0]).toBe('exact');
-    expect(kinds(csv('a', 'b'))[1]).not.toBe('exact');
+    expect(kinds(csv('a', 'b'))[1]).toBeNull();
     expect(run(csv('a', 'b'), { rejectedRows: [2] }).importedRows).toBe(1);
     expect(kinds(csv('a', 'b'))).toEqual(['exact', 'exact']);
   });
