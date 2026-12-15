@@ -1,6 +1,6 @@
 # HANDOFF — estado do projeto Finance e como continuar
 
-Atualizado em 2026-11-12 (sessão com Claude Fable 5.1; PR2 a PR6, publicação e merges na sessão com Claude Opus 5.5). **O plano do Módulo 1 e as ressalvas do Módulo 3 estão concluídos**; o backlog oficial está na seção 5 (atualizado em 2026-11-16). Leia este arquivo antes de qualquer trabalho; ele resume o que já foi decidido, feito e o que falta, com ponteiros para os documentos detalhados. Os documentos de referência estão em `docs/`:
+Atualizado em 2026-12-14 (seção 0); o restante em 2026-11-12 (sessão com Claude Fable 5.1; PR2 a PR6, publicação e merges na sessão com Claude Opus 5.5). **O plano do Módulo 1 e as ressalvas do Módulo 3 estão concluídos**; o backlog oficial está na seção 5 (atualizado em 2026-11-16). Leia este arquivo antes de qualquer trabalho; ele resume o que já foi decidido, feito e o que falta, com ponteiros para os documentos detalhados. Os documentos de referência estão em `docs/`:
 
 | Documento | Conteúdo |
 |---|---|

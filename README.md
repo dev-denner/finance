@@ -189,7 +189,7 @@ Cada ambiente tem o próprio banco (um Durable Object com SQLite) e os próprios
 
 Sem `ACCESS_TEAM_DOMAIN` e `ACCESS_AUD` o Worker recusa todas as requisições.
 
-Os dois primeiros são **segredos de cada Worker** (não entram no `wrangler.jsonc`). O deploy usa ainda dois **segredos do repositório no GitHub**:
+Os dois primeiros são **segredos de cada Worker** (não entram no `wrangler.jsonc`). O deploy usa ainda dois **segredos de Environment no GitHub** (`test` e `production`):
 
 | Segredo                 | Descrição |
 | ----------------------- | --------- |
@@ -204,10 +204,10 @@ Os nomes de menu do painel vêm da documentação da Cloudflare; o roteiro **ain
 
 1. **Conta.** O domínio `djctecnologia.com.br` precisa estar na mesma conta Cloudflare do Worker, sem registro DNS já criado para `finance`. Abra **Workers & Pages** uma vez para a conta ganhar o subdomínio `workers.dev`.
 2. **Zero Trust.** Ative, escolha o nome do time (o domínio fica `<time>.cloudflareaccess.com`, visível em **Zero Trust > Settings**) e o plano Free, que pode pedir dados de pagamento. Em métodos de login, adicione **One-time PIN** (código por e-mail).
-3. **Token no GitHub.** Crie um token de API pelo modelo **Edit Cloudflare Workers**, restrito à sua conta e ao domínio. No repositório, em **Settings > Secrets and variables > Actions**, grave `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`.
+3. **Token no GitHub.** Crie um token de API pelo modelo **Edit Cloudflare Workers**, restrito à sua conta e ao domínio. Ele precisa de **Workers Scripts: Edit** (conta) e **Workers Routes: Edit** (zona `djctecnologia.com.br`); se a primeira publicação falhar por permissão, dê **Workers Admin**. No repositório, em **Settings > Environments**, crie `test` (em **Deployment branches and tags**, só `develop`) e `production` (só `master`) e grave **em cada um** os segredos `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` (não nos segredos do repositório, que qualquer branch lê). Recomendado: em **Settings > Rules**, exigir PR para a `master`.
 4. **Primeira publicação do teste.** Um push na `develop` publica; se o merge veio antes dos segredos, use **Actions > Deploy > Re-run all jobs**.
 5. **Um Access por endereço**, cada um com uma única política **Allow** cujo **Include** é **Emails** com o seu e-mail, e nada mais (nem domínio de e-mail, nem "Everyone", nem regra Bypass):
-   - teste: **Workers & Pages > finance-teste > Settings > Domains & Routes**, em `workers.dev` use **Enable Cloudflare Access** e depois **Manage Cloudflare Access** para trocar a política;
+   - teste: **Workers & Pages > finance-teste > Settings > Domains & Routes**, em `workers.dev` use **Enable Cloudflare Access** e depois **Manage Cloudflare Access** para trocar a política (ela nasce com um nome como `finance-teste - Production`);
    - produção: **Zero Trust > Access controls > Applications > Create new application > Self-hosted and private**, com o hostname `finance.djctecnologia.com.br` (pode ser criado antes da primeira publicação).
 6. **Segredos do Worker.** Copie o **Application Audience (AUD) Tag** de cada aplicação (em **Additional settings**) e grave, na sua máquina:
 
@@ -218,7 +218,7 @@ Os nomes de menu do painel vêm da documentação da Cloudflare; o roteiro **ain
    npx wrangler secret put ACCESS_AUD --env test
    ```
 
-   Segredo só se grava num Worker que já existe: **publique primeiro**. Até os dois estarem gravados, a API recusa tudo (401), o que é esperado.
+   **Publique primeiro**, para o segredo ir para o Worker criado pelo CI. Até os dois estarem gravados, a API recusa tudo (401), o que é esperado.
 7. **Conferir.** Numa janela anônima o endereço deve pedir o código do Access; `curl -i https://finance-teste.<conta>.workers.dev/api/categories` não pode devolver dados; depois de entrar, o app deve listar normalmente.
 8. **Produção.** Só depois do teste conferido: merge do PR de release `develop` → `master` e, com o Worker `finance` criado, repita o passo 6 com `--env production` e o AUD da aplicação de produção, e o passo 7 no domínio.
 

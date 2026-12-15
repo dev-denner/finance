@@ -25,7 +25,7 @@
 | unit (watch) | `npm run test:watch` |
 | build | `npm run build` |
 | build (Worker, sem publicar) | `npm run build:worker` |
-| smoke (Worker no emulador) | `npm run smoke:worker` |
+| smoke (Worker no emulador) | `npm run smoke:worker` (depois de `npm run build`) |
 | dev | `npm run dev` |
 | db:generate | `npm run db:generate` |
 | db:migrate | `npm run db:migrate` |
@@ -34,8 +34,6 @@
 | db:reset:all | `npm run db:reset:all` |
 | db:restore | `npm run db:restore` |
 | reminders:run | `npm run reminders:run` |
-| smoke do Worker | `npm run smoke:worker` (depois de `npm run build`) |
-| empacotar o Worker sem publicar | `npm run build:worker` |
 
 ## Gate de qualidade
 

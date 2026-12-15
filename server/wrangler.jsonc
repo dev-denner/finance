@@ -1,7 +1,8 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   // O nível de cima é só do emulador (smoke:worker). Publicar exige `--env`; um
-  // `wrangler deploy` sem ele não ganha endereço nem toca nos Workers publicados.
+  // `wrangler deploy` sem ele não ganha endereço nem toca nos Workers publicados
+  // (mas cria um `finance-local` avulso na conta).
   "name": "finance-local",
   "workers_dev": false,
   "preview_urls": false,

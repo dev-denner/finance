@@ -16,6 +16,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Os segredos da Cloudflare ficam no Environment, que só aceita a sua branch.
+    environment: ${{ github.ref_name == 'master' && 'production' || 'test' }}
     env:
       TARGET: ${{ github.ref_name == 'master' && 'production' || 'test' }}
     steps:
@@ -37,7 +39,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::warning::Sem CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID nos segredos do repositório: nada foi publicado."
+            echo "::warning::Sem CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID nos segredos do Environment: nada foi publicado."
             exit 0
           fi
           npx wrangler deploy --env "$TARGET"
