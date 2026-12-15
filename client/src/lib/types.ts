@@ -536,6 +536,15 @@ export interface PreviewRow {
 
 export type BillDecision = 'confirm' | 'reject' | 'pending';
 
+export interface BillCandidateBill {
+  id: number;
+  description: string;
+  amountCents: number;
+  dueDate: string;
+  categoryName: string;
+  paidCents: number;
+}
+
 /** Saída do arquivo que parece pagar uma conta a pagar em aberto. */
 export interface BillPaymentCandidate {
   /** `file:<linha>:bill:<id>` — chave das decisões. */
@@ -547,7 +556,9 @@ export interface BillPaymentCandidate {
   amountDiffCents: number;
   party: TransferParty;
   /** `paidCents`: parciais já pagos; a sugestão casa com o que falta. */
-  bill: { id: number; description: string; amountCents: number; dueDate: string; categoryName: string; paidCents: number };
+  bill: BillCandidateBill;
+  /** Boleto agrupado: todas as contas que a linha paga juntas (2 a 4); vazio no par comum. */
+  groupBills: BillCandidateBill[];
 }
 
 export interface ImportPreview {
@@ -560,6 +571,8 @@ export interface ImportPreview {
   mappingWarnings: { level: 'info' | 'warning'; field: ImportField | null; message: string }[];
   /** Modelo de mapeamento aplicado automaticamente ao arquivo, quando houver. */
   appliedTemplate: { id: number; name: string } | null;
+  /** Formato de banco reconhecido pelo arquivo (mapeamento fixo e descrições resumidas). */
+  profile?: { id: string; label: string; accountKind: 'checking' | 'credit_card' } | null;
   totalRows: number;
   validRows: number;
   invalidRows: number;
@@ -649,6 +662,22 @@ export type BarcodeParseResult =
       formatted: string;
     }
   | { valid: false; error: string };
+
+export interface BoletoReading {
+  barcode: Omit<Extract<BarcodeParseResult, { valid: true }>, 'valid'> | null;
+  beneficiary: string | null;
+  suggestion: {
+    description: string;
+    categoryId: number | null;
+    categoryName: string | null;
+    source: 'same_company' | 'similar_bill' | 'boleto';
+    basedOn: { id: number; description: string; dueDate: string } | null;
+  } | null;
+}
+
+export type BarcodeFromPdfResult =
+  | ({ found: true } & Omit<Extract<BarcodeParseResult, { valid: true }>, 'valid'>)
+  | { found: false };
 
 export interface BillPayment {
   id: number;

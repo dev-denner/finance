@@ -10,8 +10,9 @@
  * de valor variável). Com `partial`, a conta continua em aberto até a soma dos
  * pagamentos alcançar o valor previsto.
  */
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client';
+import { inIds } from '../../db/sql';
 import { billPayments, scheduledBills, transactions } from '../../db/schema';
 import { parseDateValue, todayIso } from '../../lib/dates';
 import { badRequest, conflict, notFound, nowIso } from '../../lib/errors';
@@ -175,7 +176,7 @@ type PaymentRow = typeof billPayments.$inferSelect;
 function withGroupMates(db: AppDatabase, rows: PaymentRow[]): PaymentRow[] {
   const transactionIds = [...new Set(rows.map((row) => row.transactionId).filter((id): id is number => id !== null))];
   if (transactionIds.length === 0) return rows;
-  const mates = db.select().from(billPayments).where(inArray(billPayments.transactionId, transactionIds)).all();
+  const mates = db.select().from(billPayments).where(inIds(billPayments.transactionId, transactionIds)).all();
   const byId = new Map(rows.map((row) => [row.id, row]));
   for (const mate of mates) byId.set(mate.id, mate);
   return [...byId.values()];
@@ -191,11 +192,11 @@ function removePayments(db: AppDatabase, rows: PaymentRow[]): void {
   if (rows.length === 0) return;
   const billIds = [...new Set(rows.map((row) => row.billId))];
   const latestByBill = new Map<number, number>();
-  for (const row of db.select({ id: billPayments.id, billId: billPayments.billId }).from(billPayments).where(inArray(billPayments.billId, billIds)).all()) {
+  for (const row of db.select({ id: billPayments.id, billId: billPayments.billId }).from(billPayments).where(inIds(billPayments.billId, billIds)).all()) {
     latestByBill.set(row.billId, Math.max(latestByBill.get(row.billId) ?? 0, row.id));
   }
   const removedIds = new Set(rows.map((row) => row.id));
-  db.delete(billPayments).where(inArray(billPayments.id, [...removedIds])).run();
+  db.delete(billPayments).where(inIds(billPayments.id, [...removedIds])).run();
 
   const created = new Set(
     rows.filter((row) => row.createdTransaction === 1 && row.transactionId !== null).map((row) => row.transactionId as number),

@@ -1,6 +1,8 @@
 import type {
   AccountCashFlowResult,
   Bill,
+  BarcodeFromPdfResult,
+  BoletoReading,
   BarcodeParseResult,
   BillAgenda,
   BillAttachment,
@@ -69,8 +71,20 @@ export class ApiError extends Error {
   }
 }
 
+const RELOAD_KEY = 'finance:reloaded-at';
+
+/** 401 = sessão do Cloudflare Access vencida: recarregar leva ao login. No máximo uma vez por minuto, para não entrar em laço. */
+function reloadForLogin(): void {
+  const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
+  if (Date.now() - last < 60_000) return;
+  sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  window.location.reload();
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
+  // Sem ele o Access responde a sessão vencida com 302 para outro domínio (que o fetch não segue), e não com 401.
+  headers.set('X-Requested-With', 'XMLHttpRequest');
   if (options.body && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
@@ -87,6 +101,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   if (!response.ok) {
+    if (response.status === 401) reloadForLogin();
     const data = (payload ?? {}) as {
       error?: string;
       issues?: { path?: string; message: string }[];
@@ -361,7 +376,8 @@ export const api = {
 
   getBillAgenda: (days = 7) => request<BillAgenda>(`/bills/agenda${queryString({ days })}`),
 
-  getBillForecast: (months = 3) => request<BillForecast>(`/bills/forecast${queryString({ months })}`),
+  getBillForecast: (months = 3, past = 0) =>
+    request<BillForecast>(`/bills/forecast${queryString({ months, past: past || undefined })}`),
 
   payBill: (id: number, input: PayBillInput) =>
     request<{ bill: Bill }>(`/bills/${id}/pay`, { method: 'POST', body: JSON.stringify(input) }),
@@ -412,6 +428,10 @@ export const api = {
     form.append('file', file);
     return request<{ attachment: BillAttachment }>(`/bills/${id}/attachments`, { method: 'POST', body: form });
   },
+
+  /** Procura a linha digitável no texto do PDF anexado; não grava. */
+  readBarcodeFromAttachment: (id: number, attachmentId: number) =>
+    request<BarcodeFromPdfResult>(`/bills/${id}/attachments/${attachmentId}/barcode`, { method: 'POST' }),
 
   deleteBillAttachment: (id: number, attachmentId: number) =>
     request<{ ok: true }>(`/bills/${id}/attachments/${attachmentId}`, { method: 'DELETE' }),
@@ -466,8 +486,16 @@ export const api = {
     paymentMethodId?: number | null;
     notes?: string | null;
     scheduledFor?: string | null;
+    barcode?: string | null;
   }) =>
     request<{ bill: Bill }>('/bills', { method: 'POST', body: JSON.stringify(input) }),
+
+  /** Lê um boleto em PDF: valor e vencimento pela linha digitável, descrição e categoria sugeridas; não grava. */
+  readBoleto: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<BoletoReading>('/bills/boleto/read', { method: 'POST', body: form });
+  },
 
   updateBill: (
     id: number,

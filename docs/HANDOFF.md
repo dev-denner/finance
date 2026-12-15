@@ -1,6 +1,6 @@
 # HANDOFF — estado do projeto Finance e como continuar
 
-Atualizado em 2026-11-12 (sessão com Claude Fable 5.1; PR2 a PR6, publicação e merges na sessão com Claude Opus 5.5). **O plano do Módulo 1 e as ressalvas do Módulo 3 estão concluídos**; o backlog oficial está na seção 5 (atualizado em 2026-11-16). Leia este arquivo antes de qualquer trabalho; ele resume o que já foi decidido, feito e o que falta, com ponteiros para os documentos detalhados. Os documentos de referência estão em `docs/`:
+Atualizado em 2026-12-14 (seção 0); o restante em 2026-11-12 (sessão com Claude Fable 5.1; PR2 a PR6, publicação e merges na sessão com Claude Opus 5.5). **O plano do Módulo 1 e as ressalvas do Módulo 3 estão concluídos**; o backlog oficial está na seção 5 (atualizado em 2026-11-16). Leia este arquivo antes de qualquer trabalho; ele resume o que já foi decidido, feito e o que falta, com ponteiros para os documentos detalhados. Os documentos de referência estão em `docs/`:
 
 | Documento | Conteúdo |
 |---|---|
@@ -8,6 +8,10 @@ Atualizado em 2026-11-12 (sessão com Claude Fable 5.1; PR2 a PR6, publicação 
 | `docs/plano-modulo-1-contas-a-pagar.md` | Plano do Módulo 1 no formato do `planner.md` (21 critérios de aceite, contratos, migração, 6 PRs) + registro de execução do PR1 |
 | `docs/revisao-modulo-3-2026-11.md` | Revisão da branch `feat/module3-purchases` (veredito, ressalvas R1–R7, ordem de merge) |
 | `docs/referencias/` | Duas imagens de referência visual de terceiros (dashboard de transações; orçamento anual do app Spendle) |
+
+## 0. Login e publicação na Cloudflare (2026-12-14)
+
+Desenho em `docs/superpowers/specs/2026-12-14-login-cloudflare-design.md`; roteiro no README, seção "Publicação na Cloudflare". Entregas: PR 1 (Worker, token do Access, ajustes e smoke), https://github.com/dev-denner/finance/pull/45; PR 2 (branch `feat/deploy-cloudflare`, empilhada no PR 1): ambientes `test`/`production`, `deploy.yml` e docs. **Nada foi publicado ainda.** Falta o usuário: seguir o roteiro (Zero Trust, token no GitHub, um Access por endereço, segredos dos Workers), conferir o teste e só então abrir o release `develop` → `master`. Onde este arquivo diz "sem login, sem cloud", vale agora só para o app local.
 
 ## 1. O projeto em uma página
 
@@ -88,29 +92,38 @@ Estado: Módulo 1 com o plano concluído e pagamento parcial entregue (#20); Mó
 - ~~Pagamento parcial na tela~~ (#20, migração `0018`).
 - Notificações locais (navegador/celular) com antecedência configurável; hoje só há o contador no menu e o e-mail. Depende da PWA.
 - ~~Anexos (boleto em PDF) e linha digitável~~ (migração `0021`: `scheduled_bills.barcode` e `bill_attachments` com o arquivo no banco; diálogo "Boleto e anexos"; `lib/barcode.ts` confere os DVs e lê valor e vencimento).
-- Ler a linha digitável do PDF anexado (hoje ela é digitada ou colada).
+- ~~Ler a linha digitável do PDF anexado~~ (`findBarcodeInText` + `lib/pdf-text.ts`, compartilhado com a NFC-e; só PDFs com texto).
 - ~~Visão em calendário do mês~~ (alternância Lista/Calendário na tela de contas, `layout=calendar` na URL; o dia escolhido mostra as contas dele com as ações da lista).
 - ~~Previsão dos próximos meses na tela~~ (cartões "Próximos meses" na tela de contas, usando `GET /api/bills/forecast`).
 - ~~Ações em massa (marcar várias como pagas ou puladas) e atalhos de teclado (N nova conta, P pagar)~~ (seleção na lista do mês, `POST /api/bills/bulk-pay` e `/bulk-skip`, tudo ou nada; pagar em massa é sempre externo, sem lançamento).
 - Sugerir recorrências pelo histórico de lançamentos ("find schedules"); depende das regras do Módulo 2.
+- ~~Criar a conta a partir do boleto anexado~~ ("Preencher pelo boleto" em Nova conta; `services/bills/boleto-reader.ts`: linha digitável, beneficiário e sugestão pelo histórico — mesma empresa no código de barras ou beneficiário parecido).
+- ~~Gráfico pago × previsto por mês~~ (tela de contas, `ColumnChart`; `GET /api/bills/forecast?past=N` traz os meses anteriores). Falta: contas por categoria no mês e atrasos por mês.
 - ~~Recorrência na importação de contas por planilha~~ (coluna **Repetição**: `mensal`, `trimestral 4x`, `mensal, último dia útil`…; importação atômica).
 - ~~Tela para a importação de contas por planilha~~ (`/importacoes/contas`, com cartão no hub e botão em Contas a pagar; a prévia marca as duplicadas por linha).
 - ~~M1-06: cálculo de duplicidade repetido em `bills-import.ts` (prévia e importação)~~ (`duplicateRowNumbers` compartilhado).
 - ~~Recorrência no "último dia útil" do mês~~ (migração `0019`, coluna `bill_templates.last_business_day`; `lib/business-days.ts` com feriados bancários nacionais e Páscoa).
 - ~~Um lançamento pagando várias contas (boleto agrupado)~~ (migração `0020`: único passa a ser `bill_id + transaction_id`; `POST /api/bills/group-pay` e opção no pagamento em massa; desfazer uma conta desfaz o grupo).
-- Sugerir na importação de extrato um boleto agrupado (uma linha cujo valor é a soma de várias contas em aberto); hoje a sugestão é uma linha para uma conta.
+- ~~Sugerir na importação de extrato um boleto agrupado~~ (`groupBills` no candidato; 2 a 4 contas, sempre "possível"; confirmar usa `payBillsWithOneTransaction` com `origin: import_match`).
 - ~~Sobras do pagamento parcial: desfazer um pagamento de cada vez; sugerir na importação o restante de uma conta com parcial~~ (`DELETE /api/bills/:id/payments/:paymentId` e diálogo "Pagamentos da conta"; a detecção compara a conta com parcial pelo valor exato que falta).
 
 ### Módulo 2 — Movimentações e importação (fase 2)
 - Entidade conta (corrente, cartão, benefício, dinheiro) evoluindo `payment_methods.balance_type`, com saldo por conta e fatura de cartão (M2-01, M2-09).
-- Perfis de arquivo por banco: Nubank, Itaú, Inter, C6, BB, Caixa, Mercado Pago (M2-02).
-- Importação de OFX (M2-03; parser próprio ou dependência a aprovar).
+- Perfis de arquivo por banco (M2-02): ~~Nubank · conta corrente~~ (CSV e OFX, `services/import/profiles.ts`, com descrições resumidas; formato conferido com arquivos reais do usuário, que não entram no repositório). ~~Inter · conta corrente~~ (CSV com preâmbulo e OFX; o TXT CNAB 240 do Inter não é lido). Faltam: Nubank cartão, Itaú, C6, BB, Caixa, Mercado Pago — pedir ao usuário o cabeçalho e linhas de exemplo de cada um.
+- ~~Importação de OFX (M2-03)~~ (parser próprio em `services/import/ofx.ts`, SGML 1.x e XML 2.x; vira planilha com as colunas padrão e segue o fluxo da importação).
 - Grupo de parcelas de uma compra (M2-04).
 - Rateio entre categorias e tags (M2-05).
 - Regras automáticas "condição → ação" (M2-06).
 - Desfazer lote de importação (M2-07).
-- Quebrar `services/import.ts` em módulos e `TransactionsImportPage.tsx` (3 mil linhas) em assistente por etapas (M2-08).
+- Quebrar `services/import.ts` em módulos (~~feito: `services/import/*`, com `services/import.ts` só reexportando a API~~) e `TransactionsImportPage.tsx` (3 mil linhas) em assistente por etapas (M2-08). Ordem combinada em 2026-11-17 para a fase 2: quebra do serviço → OFX → perfis por banco → assistente na tela; depois contas, parcelas, regras e o resto.
 - Listagem: gráfico de tendência mensal e orçamento por categoria no consolidado.
+- Gráficos (sugestões de 2026-11-17):
+  - ~~Entradas, saídas e saldo por mês~~ (Consolidado, `MonthlyFlowChart`; falta: clicar no mês abrir a listagem).
+  - ~~Despesas por categoria no período~~ (Consolidado, `CategoryBars`, segue a aba despesas/receitas/transferências; falta: marca de comparação com o período anterior) e evolução das 5 maiores categorias (linhas).
+  - Saldo acumulado por conta (linha por conta; depende da entidade conta, M2-01).
+  - Parcelas já comprometidas nos próximos meses (barras empilhadas por cartão/conta; usa as parcelas futuras gravadas).
+  - Maiores estabelecimentos/descrições do período (barras horizontais, top 10).
+  - Calendário de calor dos gastos por dia do mês (identifica picos de fatura e de débito automático).
 
 ### Módulo 3 — Compras/NFC-e
 - ~~Ressalvas R2–R7 da revisão~~ (#13–#18).
@@ -121,12 +134,27 @@ Estado: Módulo 1 com o plano concluído e pagamento parcial entregue (#20); Mó
 - Parcelas no cartão na conciliação (depende do grupo de parcelas do Módulo 2).
 - Dinheiro, cashback e bônus: escolher se geram movimento.
 - Parser do RJ lê só duas casas do preço unitário (`6,6667` vira R$ 6,66); o total do item não é afetado.
+- Gráficos (sugestões de 2026-11-17):
+  - ~~Gasto em compras por mês, empilhado por fornecedor~~ (lista de compras, 12 meses até o mês escolhido, 5 maiores pelo CNPJ e "Outros").
+  - Ticket médio e número de compras por mês (barras com linha).
+  - Gasto por categoria de item no período (barras horizontais) e a variação contra o período anterior.
+  - Formas de pagamento das notas por mês (barras empilhadas; usa `purchase_payments`).
+  - Conciliação: notas conciliadas, parciais e sem movimento por mês (depende da tela de conciliação).
 
 ### Módulo 4 — Produtos (não iniciado)
 - Normalização de produtos (mesmo produto com descrições diferentes, como "coca-cola 1,5l" e "2,5l").
 - Preço por unidade de medida.
 - Histórico de preço por produto e por fornecedor.
 - Base já gravada: descrição, quantidade, unidade, `code` e `ean` dos itens (R7).
+- Sugestões de 2026-11-17:
+  - Catálogo de produtos: tabela `products` (nome normalizado, marca, embalagem, unidade base) e vínculo dos itens de compra; casar primeiro pelo EAN, depois pelo código do fornecedor e por fim pela descrição normalizada, com revisão das sugestões (mesmo padrão de confirmação da importação).
+  - Extrair embalagem e quantidade da descrição ("1,5L", "500g", "c/12") para calcular o preço por litro/kg/unidade e comparar tamanhos diferentes do mesmo produto.
+  - Variantes e equivalentes: agrupar marca e tamanho sob um produto genérico ("refrigerante cola") para comparar marcas.
+  - Alerta de preço: item comprado acima da média dos últimos N preços do produto, mostrado na prévia da NFC-e.
+  - Melhor lugar para comprar: menor preço recente por fornecedor para os produtos mais comprados.
+  - Frequência de compra e previsão de reposição (intervalo médio entre compras) e lista de compras sugerida.
+  - Inflação pessoal: índice da cesta dos produtos comprados com regularidade, mês contra mês.
+  - Gráficos: evolução de preço por produto (linha por fornecedor), preço por unidade entre tamanhos e marcas (barras), dispersão preço × data com a média móvel e o índice da cesta por mês (linha).
 
 ### Transversal
 - ESLint e Prettier no gate de qualidade.
@@ -153,7 +181,7 @@ Estado: Módulo 1 com o plano concluído e pagamento parcial entregue (#20); Mó
 ## 7. Ambiente e comandos
 
 - Node 24, npm workspaces. `npm install` → `npm run build` → `npm test` (gate). `npm run db:backup` antes de qualquer migração. `npm run dev` sobe API em 3001 e web em 5173.
-- Baseline de testes (já incluindo os do Módulo 3): PR #5 418 + 53; PR1 465 + 53 (518); PR2 482 + 53 (535); PR3 494 + 53 (547); PR4 489 + 73 (562); PR4 após trazer o `master` (com a correção do review do #6) e a do próprio review: 496 + 78 (574). O PR1 ganhou +5 testes com a correção do review (470 + 53). PR5: 511 + 83 (594); #11: 511 + 84 (595); R3 do Módulo 3: 512 + 84 (596); R2 do Módulo 3: 515 + 85 (600); R4 do Módulo 3: 516 + 85 (601); R6 do Módulo 3: 520 + 85 (605); R7 do Módulo 3: 528 + 86 (614); pagamento parcial: 538 + 89 (627); previsão na tela: 538 + 91 (629); ações em massa: 542 + 96 (638); calendário: 542 + 99 (641); sobras do parcial: 548 + 101 (649); último dia útil: 555 + 102 (657); repetição na planilha: 558 + 102 (660); tela da planilha: 558 + 105 (663); boleto agrupado: 563 + 107 (670); anexos e linha digitável: 574 + 110 (684).
+- Baseline de testes (já incluindo os do Módulo 3): PR #5 418 + 53; PR1 465 + 53 (518); PR2 482 + 53 (535); PR3 494 + 53 (547); PR4 489 + 73 (562); PR4 após trazer o `master` (com a correção do review do #6) e a do próprio review: 496 + 78 (574). O PR1 ganhou +5 testes com a correção do review (470 + 53). PR5: 511 + 83 (594); #11: 511 + 84 (595); R3 do Módulo 3: 512 + 84 (596); R2 do Módulo 3: 515 + 85 (600); R4 do Módulo 3: 516 + 85 (601); R6 do Módulo 3: 520 + 85 (605); R7 do Módulo 3: 528 + 86 (614); pagamento parcial: 538 + 89 (627); previsão na tela: 538 + 91 (629); ações em massa: 542 + 96 (638); calendário: 542 + 99 (641); sobras do parcial: 548 + 101 (649); último dia útil: 555 + 102 (657); repetição na planilha: 558 + 102 (660); tela da planilha: 558 + 105 (663); boleto agrupado: 563 + 107 (670); anexos e linha digitável: 574 + 110 (684); linha do PDF: 578 + 111 (689); agrupado na importação: 580 + 113 (693); conta pelo boleto: 585 + 117 (702); gráficos do consolidado: 585 + 126 (711); gráficos de contas e compras: 585 + 130 (715); OFX: 590 + 131 (721); perfil Nubank: 596 + 132 (728); perfil Inter: 600 + 132 (732).
 - CI em `.github/workflows/ci.yml` (na branch `feat/bills-recurrence`).
 - Memória persistente da sessão Claude para este diretório: `~/.claude/projects/-mnt-Dados-projects-finance/memory/` (índice `MEMORY.md`), com os mesmos fatos deste arquivo em forma curta.
 

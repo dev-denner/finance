@@ -240,6 +240,29 @@ function BillCandidateRow({
 
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <PartyMini party={candidate.party} tone="out" />
+        {candidate.groupBills.length > 0 ? (
+          <div className="rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2 dark:border-blue-900/50 dark:bg-blue-950/20">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                Boleto agrupado · {candidate.groupBills.length} contas
+              </span>
+              <span className="num text-[12px] font-semibold text-ink-800 dark:text-ink-100">
+                {formatBRL(candidate.groupBills.reduce((sum, bill) => sum + bill.amountCents - bill.paidCents, 0))}
+              </span>
+            </div>
+            <ul className="mt-1 space-y-0.5">
+              {candidate.groupBills.map((bill) => (
+                <li key={bill.id} className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="min-w-0 truncate text-ink-700 dark:text-ink-200">
+                    {bill.description}
+                    <span className="ml-1 text-ink-400">vence {formatDateBR(bill.dueDate)}</span>
+                  </span>
+                  <span className="num shrink-0 text-ink-600 dark:text-ink-300">{formatBRL(bill.amountCents - bill.paidCents)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
         <div className="rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2 dark:border-blue-900/50 dark:bg-blue-950/20">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
@@ -262,6 +285,7 @@ function BillCandidateRow({
             Vence {formatDateBR(candidate.bill.dueDate)} · {candidate.bill.categoryName}
           </p>
         </div>
+        )}
       </div>
 
       <ul className="mt-2 space-y-0.5">
@@ -1429,8 +1453,8 @@ export function TransactionsImportPage() {
       showToast('Arquivo muito grande. O limite é 25 MB.', 'error');
       return;
     }
-    if (!/\.(csv|xls|xlsx|xlsm)$/i.test(selectedFile.name)) {
-      showToast('Formato não suportado. Envie CSV, XLS ou XLSX.', 'error');
+    if (!/\.(csv|xls|xlsx|xlsm|ofx|qfx)$/i.test(selectedFile.name)) {
+      showToast('Formato não suportado. Envie CSV, XLS, XLSX ou OFX.', 'error');
       return;
     }
     previousPreview.current = null;
@@ -2083,7 +2107,7 @@ export function TransactionsImportPage() {
     <div>
       <PageHeader
         title="Importar movimentações"
-        subtitle="Importe sua planilha financeira em CSV ou Excel. Você revisa e corrige tudo antes de gravar."
+        subtitle="Importe sua planilha financeira em CSV ou Excel, ou o extrato OFX do banco. Você revisa e corrige tudo antes de gravar."
         actions={
           <>
             <Link to="/lancamentos" className="btn-secondary">
@@ -2101,7 +2125,7 @@ export function TransactionsImportPage() {
       <input
         ref={fileInput}
         type="file"
-        accept=".csv,.xls,.xlsx,.xlsm"
+        accept=".csv,.xls,.xlsx,.xlsm,.ofx,.qfx"
         className="hidden"
         onChange={(event) => {
           const selected = event.target.files?.[0];
@@ -2136,7 +2160,7 @@ export function TransactionsImportPage() {
             Arraste o arquivo aqui ou clique para selecionar
           </p>
           <p className="mt-1 text-[13px] text-ink-500 dark:text-ink-400">
-            CSV, XLS ou XLSX · até 25 MB · a planilha original não é alterada
+            CSV, XLS, XLSX ou OFX do banco · até 25 MB · o arquivo original não é alterado
           </p>
           <div className="mt-5 grid max-w-xl gap-2 text-left text-[11px] text-ink-400 sm:grid-cols-2">
             <p className="rounded-lg bg-ink-50 px-3 py-2 dark:bg-ink-800/50">
@@ -2168,6 +2192,11 @@ export function TransactionsImportPage() {
               <p className="text-[11px] text-ink-400">
                 {formatFileSize(file.size)}
                 {preview ? ` · Planilha "${preview.sheetName}" · ${preview.totalRows} linha(s)` : ''}
+                {preview?.profile && (
+                  <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                    {preview.profile.label}
+                  </span>
+                )}
               </p>
             </div>
             {loadingPreview && (

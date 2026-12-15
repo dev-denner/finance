@@ -18,6 +18,8 @@ import {
   createTemplate,
   deleteBill,
   deleteBillAttachment,
+  readBarcodeFromAttachment,
+  readBoleto,
   getBillAttachmentFile,
   deleteTemplate,
   getAgenda,
@@ -124,8 +126,8 @@ export function registerBillRoutes(app: FastifyInstance, db: AppDatabase) {
 
   app.get('/api/bills', async (request) => {
     const query = parseWith(billListQuerySchema, request.query, 'Filtros de contas inválidos.');
-    const now = new Date();
-    return listBills(db, query.year ?? now.getFullYear(), query.month ?? now.getMonth() + 1, {
+    const [year, month] = todayIso().split('-').map(Number);
+    return listBills(db, query.year ?? year, query.month ?? month, {
       state: query.state,
       search: query.q,
       categoryId: query.categoryId,
@@ -139,7 +141,7 @@ export function registerBillRoutes(app: FastifyInstance, db: AppDatabase) {
 
   app.get('/api/bills/forecast', async (request) => {
     const query = parseWith(billForecastQuerySchema, request.query, 'Parâmetros da previsão inválidos.');
-    return getForecast(db, { months: query.months });
+    return getForecast(db, { months: query.months, past: query.past });
   });
 
   /** Ações em massa: tudo ou nada; o erro cita a conta que impediu. */
@@ -166,6 +168,13 @@ export function registerBillRoutes(app: FastifyInstance, db: AppDatabase) {
     return parsed.ok ? { valid: true, ...parsed.value } : { valid: false, error: parsed.error };
   });
 
+  /** Lê um boleto em PDF para preencher uma conta nova; não grava. */
+  app.post('/api/bills/boleto/read', async (request) => {
+    const form = await readMultipartForm(request);
+    if (!form.file) throw badRequest('Envie o boleto em PDF.');
+    return readBoleto(db, form.file.buffer, todayIso());
+  });
+
   // ---- Anexos ------------------------------------------------------------
 
   app.post('/api/bills/:id/attachments', async (request, reply) => {
@@ -184,6 +193,13 @@ export function registerBillRoutes(app: FastifyInstance, db: AppDatabase) {
       .header('X-Content-Type-Options', 'nosniff')
       .header('Cache-Control', 'private, no-store')
       .send(file.data);
+  });
+
+  /** Procura a linha digitável no texto do PDF anexado (não grava; a tela confirma). */
+  app.post('/api/bills/:id/attachments/:attachmentId/barcode', async (request) => {
+    const params = parseWith(billAttachmentParamSchema, request.params, 'Identificador inválido.');
+    const found = await readBarcodeFromAttachment(db, params.id, params.attachmentId, todayIso());
+    return found ? { found: true, ...found } : { found: false };
   });
 
   app.delete('/api/bills/:id/attachments/:attachmentId', async (request) => {

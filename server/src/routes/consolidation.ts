@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AppDatabase } from '../db/client';
 import { transactions } from '../db/schema';
 import { max } from 'drizzle-orm';
+import { todayIso } from '../lib/dates';
 import { getAccountCashFlow, getAnnualConsolidation } from '../services/consolidation';
 import { listTransactions } from '../services/transactions';
 import { consolidationSchema, parseWith } from './validation';
@@ -18,7 +19,7 @@ function latestYear(db: AppDatabase): number {
     .from(transactions)
     .get()?.value;
   if (latest) return Number(latest.slice(0, 4));
-  return new Date().getFullYear();
+  return Number(todayIso().slice(0, 4));
 }
 
 export function registerConsolidationRoutes(app: FastifyInstance, db: AppDatabase): void {

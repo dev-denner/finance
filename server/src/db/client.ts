@@ -3,7 +3,6 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { normalizeName } from '../lib/normalize';
 import * as schema from './schema';
 
 export type AppDatabase = BetterSQLite3Database<typeof schema>;
@@ -21,10 +20,6 @@ export function createDatabase(filename: string): DatabaseHandle {
   }
 
   const sqlite = new Database(filename);
-  // Busca textual sem diferenciar caixa/acentos, alinhada à normalização de nomes.
-  sqlite.function('normalize_search', { deterministic: true }, (value: unknown) =>
-    value === null || value === undefined ? null : normalizeName(String(value)),
-  );
   sqlite.pragma('foreign_keys = ON');
   // CLI e backend podem abrir o mesmo arquivo ao mesmo tempo: espera até 5 s
   // por um write lock em vez de falhar com SQLITE_BUSY. (O better-sqlite3 já

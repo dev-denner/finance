@@ -28,7 +28,9 @@ const apiMock = {
   payBill: vi.fn(),
   getBill: vi.fn(),
   parseBarcode: vi.fn(),
+  readBoleto: vi.fn(),
   uploadBillAttachment: vi.fn(),
+  readBarcodeFromAttachment: vi.fn(),
   deleteBillAttachment: vi.fn(),
   billAttachmentUrl: vi.fn((id: number, attachmentId: number) => `/api/bills/${id}/attachments/${attachmentId}`),
   bulkPayBills: vi.fn(),
@@ -278,7 +280,7 @@ describe('tela de contas a pagar', () => {
       { year: 2026, month: 5, from: '2026-05-01', to: '2026-05-31', summary: forecastSummary(0, 0) },
     ]);
 
-    expect(apiMock.getBillForecast).toHaveBeenCalledWith(3);
+    expect(apiMock.getBillForecast).toHaveBeenCalledWith(3, 9);
     const cards = [...document.querySelectorAll('#bills-forecast-title ~ div button')] as HTMLButtonElement[];
     expect(cards.map((card) => card.textContent?.split('R$')[0])).toEqual(['Março de 2026', 'Abril de 2026', 'Maio de 2026']);
     expect(cards[0]!.getAttribute('aria-pressed')).toBe('true');
@@ -645,6 +647,7 @@ describe('contas — boleto e anexos', () => {
     const withFile = bill({ attachments: [attachment] });
     apiMock.uploadBillAttachment.mockResolvedValue({ attachment });
     apiMock.deleteBillAttachment.mockResolvedValue({ ok: true });
+    apiMock.readBarcodeFromAttachment.mockResolvedValue({ found: false });
     apiMock.getBill.mockResolvedValueOnce({ bill: withFile }).mockResolvedValueOnce({ bill: bill() });
     await render('/contas', [bill()]);
 
@@ -656,6 +659,9 @@ describe('contas — boleto e anexos', () => {
       fileInput.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(apiMock.uploadBillAttachment).toHaveBeenCalledWith(1, file);
+    // PDF numa conta sem linha digitável: tenta ler sozinho; sem achar, não incomoda com aviso.
+    expect(apiMock.readBarcodeFromAttachment).toHaveBeenCalledWith(1, 5);
+    expect(showToast).not.toHaveBeenCalledWith(expect.stringContaining('Não achei'), 'info');
     const link = document.querySelector('[role="dialog"] a') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/api/bills/1/attachments/5');
     expect(link.getAttribute('target')).toBe('_blank');
@@ -666,6 +672,23 @@ describe('contas — boleto e anexos', () => {
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Nenhum anexo');
   });
 
+  it('"Ler" preenche a linha digitável achada no PDF para conferir e salvar', async () => {
+    const attachment = { id: 6, filename: 'boleto.pdf', contentType: 'application/pdf', sizeBytes: 900, createdAt: '2026-03-01T00:00:00Z' };
+    apiMock.readBarcodeFromAttachment
+      .mockResolvedValueOnce({ found: false })
+      .mockResolvedValueOnce({ found: true, digits: LINE, kind: 'bank', amountCents: 78200, dueDate: null, formatted: '00190.00009 01234.567890 12345.678901 2 34567890123456' });
+    apiMock.parseBarcode.mockResolvedValue({ valid: true, digits: LINE, kind: 'bank', amountCents: 78200, dueDate: null, formatted: 'x' });
+    await render('/contas', [bill({ attachments: [attachment] })]);
+    await click(buttons('Boleto e anexos de Condomínio')[0]);
+
+    await click(buttons('Ler linha digitável de boleto.pdf')[0]);
+    expect(showToast).toHaveBeenCalledWith('Não achei uma linha digitável no texto do PDF (um boleto escaneado não tem texto).', 'info');
+    await click(buttons('Ler linha digitável de boleto.pdf')[0]);
+    expect((document.getElementById('boleto-barcode') as HTMLInputElement).value).toBe('00190.00009 01234.567890 12345.678901 2 34567890123456');
+    expect(showToast).toHaveBeenCalledWith('Linha digitável encontrada no PDF: confira e salve.', 'success');
+    expect(apiMock.updateBill).not.toHaveBeenCalled();
+  });
+
   it('copia a linha digitável direto da linha da conta', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -674,5 +697,58 @@ describe('contas — boleto e anexos', () => {
     await click(buttons('Copiar linha digitável de Condomínio')[0]);
     expect(writeText).toHaveBeenCalledWith(LINE);
     expect(showToast).toHaveBeenCalledWith('Linha digitável copiada.', 'success');
+  });
+});
+
+describe('contas — nova conta pelo boleto', () => {
+  it('lê o PDF, preenche o formulário e, ao salvar, cria a conta com a linha e anexa o boleto', async () => {
+    const LINE = '3'.repeat(47);
+    apiMock.readBoleto.mockResolvedValue({
+      barcode: { digits: LINE, kind: 'bank', amountCents: 150000, dueDate: '2026-11-25', formatted: 'x' },
+      beneficiary: 'COLEGIO SAO PAULO LTDA',
+      suggestion: { description: 'Colégio São Paulo', categoryId: 3, categoryName: 'Moradia', source: 'similar_bill', basedOn: { id: 9, description: 'Colégio São Paulo', dueDate: '2026-10-05' } },
+    });
+    apiMock.createBill.mockResolvedValue({ bill: bill({ id: 40 }) });
+    apiMock.uploadBillAttachment.mockResolvedValue({ attachment: { id: 1 } });
+    await render('/contas', []);
+
+    await click(buttons('Nova conta')[0]);
+    const input = document.querySelector('input[aria-label="Boleto em PDF"]') as HTMLInputElement;
+    const file = new File(['%PDF-1.4'], 'boleto-escola.pdf', { type: 'application/pdf' });
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    expect(apiMock.readBoleto).toHaveBeenCalledWith(file);
+    expect((document.getElementById('bill-description') as HTMLInputElement).value).toBe('Colégio São Paulo');
+    expect((document.getElementById('bill-amount') as HTMLInputElement).value).toBe('1500,00');
+    expect((document.getElementById('bill-due') as HTMLInputElement).value).toBe('2026-11-25');
+    expect((document.getElementById('bill-category') as HTMLSelectElement).value).toBe('3');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('beneficiário parecido');
+
+    await click(buttons('Salvar')[0]);
+    expect(apiMock.createBill).toHaveBeenCalledWith(expect.objectContaining({ description: 'Colégio São Paulo', amountCents: 150000, dueDate: '2026-11-25', categoryId: 3, barcode: LINE }));
+    expect(apiMock.uploadBillAttachment).toHaveBeenCalledWith(40, file);
+    expect(showToast).toHaveBeenCalledWith('Conta criada com o boleto anexado.', 'success', undefined);
+  });
+});
+
+describe('contas — salvar enquanto o boleto é lido', () => {
+  it('Salvar fica desligado até a leitura terminar', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    apiMock.readBoleto.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await render('/contas', []);
+    await click(buttons('Nova conta')[0]);
+    const input = document.querySelector('input[aria-label="Boleto em PDF"]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['%PDF-1.4'], 'b.pdf', { type: 'application/pdf' })] });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(buttons('Salvar')[0].disabled).toBe(true);
+    await click(buttons('Salvar')[0]);
+    expect(apiMock.createBill).not.toHaveBeenCalled();
+    await act(async () => finish({ barcode: null, beneficiary: null, suggestion: null }));
+    expect(buttons('Salvar')[0].disabled).toBe(false);
   });
 });

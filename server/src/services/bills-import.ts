@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull, ne, or } from 'drizzle-orm';
 import type { AppDatabase } from '../db/client';
 import { categories, scheduledBills } from '../db/schema';
 import { parseDateValue } from '../lib/dates';
@@ -7,7 +7,7 @@ import { parseAmountToCents } from '../lib/money';
 import { displayName, EMPTY_CATEGORY_NAME, normalizeName } from '../lib/normalize';
 import { ensureLookup } from './lookups';
 import { readWorkbook, type ColumnMapping } from './import';
-import { createBill, createTemplate, describeRecurrence, type BillFrequency } from './bills';
+import { createBill, createTemplate, describeRecurrence, updateBill, type BillFrequency } from './bills';
 
 export type BillImportField = 'description' | 'amount' | 'dueDate' | 'status' | 'category' | 'repeat';
 
@@ -290,9 +290,6 @@ function parseBillRow(fields: {
   if (!repeat.ok) errors.push(repeat.error);
   else if (repeat.value) {
     recurrence = { ...repeat.value, label: describeRecurrence(recurrenceRule(repeat.value, dueDate ?? '2000-01-01')) };
-    if (status !== '') {
-      errors.push('Situação: só vale para conta avulsa. Numa recorrência, marque o pagamento depois, na tela de contas.');
-    }
   }
 
   return {
@@ -316,6 +313,9 @@ function existingBillFingerprints(db: AppDatabase): Set<string> {
     .select({ description: scheduledBills.description, amountCents: scheduledBills.amountCents, dueDate: scheduledBills.dueDate, categoryName: categories.name })
     .from(scheduledBills)
     .innerJoin(categories, eq(scheduledBills.categoryId, categories.id))
+    // Pulada que sobrou de uma recorrência excluída não impede reimportar; numa
+    // série que ainda existe conta, senão a importação criaria outra igual.
+    .where(or(ne(scheduledBills.state, 'skipped'), isNotNull(scheduledBills.templateId)))
     .all();
   return new Set(
     rows.map((row) => [normalizeName(row.description), row.amountCents, row.dueDate, normalizeName(row.categoryName)].join('|')),
@@ -443,7 +443,7 @@ export function importBills(
       const values = row.values;
       const category = ensureLookup(db, 'category', values.category || EMPTY_CATEGORY_NAME);
       if (values.recurrence) {
-        createTemplate(db, {
+        const template = createTemplate(db, {
           description: values.description,
           amountCents: values.amountCents as number,
           categoryId: category.id,
@@ -452,6 +452,18 @@ export function importBills(
           occurrenceCount: values.recurrence.occurrenceCount,
         });
         createdTemplates += 1;
+        // A linha descreve a primeira ocorrência: a situação é dela.
+        if (values.status !== '') {
+          const first = db
+            .select({ id: scheduledBills.id })
+            .from(scheduledBills)
+            .where(and(eq(scheduledBills.templateId, template.id), eq(scheduledBills.sequence, 1)))
+            .get();
+          if (!first) {
+            throw badRequest(`Linha ${row.rowNumber}: a situação só vale com vencimento a até 12 meses de hoje.`);
+          }
+          updateBill(db, first.id, { status: values.status });
+        }
       } else {
         createBill(db, {
           description: values.description,

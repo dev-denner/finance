@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gt, gte, notInArray, or, sql, type SQL, ne } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client';
 import { billPayments, billTemplates, categories, scheduledBills } from '../../db/schema';
 import { addMonthsIso, parseDateValue, todayIso } from '../../lib/dates';
@@ -560,13 +560,24 @@ function replaceWholeTemplate(
   return getTemplate(db, existing.id);
 }
 
-/** Remove a recorrência e suas ocorrências abertas sem pagamento; pagas e puladas ficam, desvinculadas. */
+/** Remove a recorrência e suas ocorrências abertas ou puladas sem pagamento; pagas ficam, desvinculadas. */
 export function deleteTemplate(db: AppDatabase, id: number): { removed: true; deletedOccurrences: number } {
   loadTemplateRow(db, id);
   return db.transaction((tx) => {
-    const deleted = tx.delete(scheduledBills).where(openUnpaidCondition(id)).run();
+    // Sem a série, a marca de pulada não serve para nada.
+    const deleted = tx
+      .delete(scheduledBills)
+      .where(
+        and(
+          eq(scheduledBills.templateId, id),
+          ne(scheduledBills.state, 'paid'),
+          notInArray(scheduledBills.id, paidBillIdsSubquery()),
+        ),
+      )
+      .returning({ id: scheduledBills.id })
+      .all();
     tx.delete(billTemplates).where(eq(billTemplates.id, id)).run();
-    return { removed: true as const, deletedOccurrences: deleted.changes };
+    return { removed: true as const, deletedOccurrences: deleted.length };
   });
 }
 

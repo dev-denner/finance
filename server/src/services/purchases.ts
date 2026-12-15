@@ -1,5 +1,6 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../db/client';
+import { chunks, inIds } from '../db/sql';
 import { categories, purchaseItems, purchasePayments, purchases } from '../db/schema';
 import { badRequest, conflict, notFound } from '../lib/errors';
 import { consistentPayments, normalizeEan, type PurchaseInput } from './purchase-input';
@@ -86,11 +87,12 @@ export function updatePurchaseItemsCategory(
       throw badRequest('A categoria selecionada não existe.');
     }
     const owned = tx.select({ id: purchaseItems.id }).from(purchaseItems)
-      .where(and(eq(purchaseItems.purchaseId, purchaseId), inArray(purchaseItems.id, itemIds))).all();
+      .where(and(eq(purchaseItems.purchaseId, purchaseId), inIds(purchaseItems.id, itemIds))).all();
     if (owned.length !== itemIds.length) throw badRequest('Um ou mais itens não pertencem a esta compra.');
     const result = tx.update(purchaseItems).set({ categoryId, ...(purchase.reconciledAt !== null ? { reconciliationPreviousCategoryId: categoryId } : {}) })
-      .where(and(eq(purchaseItems.purchaseId, purchaseId), inArray(purchaseItems.id, itemIds))).run();
-    return { updated: result.changes };
+      .where(and(eq(purchaseItems.purchaseId, purchaseId), inIds(purchaseItems.id, itemIds)))
+      .returning({ id: purchaseItems.id }).all();
+    return { updated: result.length };
   });
 }
 
@@ -133,31 +135,27 @@ export function importPurchase(db: AppDatabase, purchase: PurchaseInput) {
         })
         .returning({ id: purchases.id })
         .get();
-      tx.insert(purchaseItems)
-        .values(purchase.items.map((item, index) => ({
-          purchaseId: inserted.id,
-          position: index + 1,
-          description: item.description,
-          quantity: item.quantity,
-          unit: item.unit,
-          unitPriceCents: item.unitPriceCents,
-          discountCents: item.discountCents,
-          totalCents: item.totalCents,
-          code: item.code?.trim().slice(0, 60) || null,
-          ean: normalizeEan(item.ean),
-        })))
-        .run();
+      const itemRows = purchase.items.map((item, index) => ({
+        purchaseId: inserted.id,
+        position: index + 1,
+        description: item.description,
+        quantity: item.quantity,
+        unit: item.unit,
+        unitPriceCents: item.unitPriceCents,
+        discountCents: item.discountCents,
+        totalCents: item.totalCents,
+        code: item.code?.trim().slice(0, 60) || null,
+        ean: normalizeEan(item.ean),
+      }));
+      for (const chunk of chunks(itemRows, 10)) tx.insert(purchaseItems).values(chunk).run();
       const payments = consistentPayments(purchase.payments, purchase.totalCents);
-      if (payments.length > 0) {
-        tx.insert(purchasePayments)
-          .values(payments.map((payment, index) => ({
-            purchaseId: inserted.id,
-            position: index + 1,
-            method: payment.method.trim().slice(0, 100),
-            amountCents: payment.amountCents,
-          })))
-          .run();
-      }
+      const paymentRows = payments.map((payment, index) => ({
+        purchaseId: inserted.id,
+        position: index + 1,
+        method: payment.method.trim().slice(0, 100),
+        amountCents: payment.amountCents,
+      }));
+      for (const chunk of chunks(paymentRows, 4)) tx.insert(purchasePayments).values(chunk).run();
       return { id: inserted.id, duplicate: false };
     });
   } catch (error) {

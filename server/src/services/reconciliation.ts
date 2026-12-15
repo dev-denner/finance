@@ -261,13 +261,14 @@ export function clearTransferRejection(
         ),
       ),
     )
-    .run();
-  return { removed: result.changes };
+    .returning({ id: transferRejections.id })
+    .all();
+  return { removed: result.length };
 }
 
 export function clearAllTransferRejections(db: AppDatabase): { removed: number } {
-  const result = db.delete(transferRejections).run();
-  return { removed: result.changes };
+  const result = db.delete(transferRejections).returning({ id: transferRejections.id }).all();
+  return { removed: result.length };
 }
 
 /** Verifica se um par já foi rejeitado com os dados atuais (usado em candidatos manuais). */

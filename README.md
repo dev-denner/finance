@@ -1,8 +1,8 @@
 # Finance
 
-Aplicação web local para substituir a planilha de controle financeiro: importa lançamentos de CSV/Excel, permite editar em massa e gera o consolidado anual por categoria.
+Aplicação web para substituir a planilha de controle financeiro: importa lançamentos de CSV/Excel, permite editar em massa e gera o consolidado anual por categoria.
 
-Tudo roda na sua máquina. Não há login, cloud, integração bancária, Docker ou serviço pago.
+Roda na sua máquina, sem login, ou publicada na Cloudflare atrás do Cloudflare Access (ver [Publicação na Cloudflare](#publicação-na-cloudflare)). Não há integração bancária nem Docker.
 
 ## Recursos
 
@@ -11,7 +11,7 @@ Tudo roda na sua máquina. Não há login, cloud, integração bancária, Docker
 - **Transferências entre contas** detectadas na importação (valor de mesmo módulo, sinais opostos, contas diferentes e datas próximas), com revisão lado a lado antes de confirmar, vínculo persistente, desvínculo manual e indicador visual na listagem.
 - **Lançamentos** em formato de planilha: filtros por ano/mês, categoria, pagamento e texto; ordenação (inclusive por **Categoria** e **Pagamento**, A–Z/Z–A); paginação; criação, edição inline e exclusão.
 - **Edição em massa** de categoria, forma de pagamento e exclusão, mantendo a seleção entre páginas e filtros.
-- **Consolidado anual** por categoria, com 12 colunas mensais, total, média e totais gerais, além da cor de cada categoria. Clique em uma célula para ver os lançamentos que a compõem.
+- **Consolidado anual** por categoria, com 12 colunas mensais, total, média e totais gerais, além da cor de cada categoria. Clique em uma célula para ver os lançamentos que a compõem. Acima da tabela, dois gráficos do ano escolhido: **entradas e saídas por mês** (colunas, com o saldo do mês em linha) e **despesas, receitas ou transferências por categoria** (barras ordenadas; as menores somadas em "Outras"). Passar o mouse ou focar com o teclado mostra os valores, e **Ver tabela** troca o gráfico pelos mesmos números. Os gráficos são SVG próprios, sem biblioteca.
 - **Cadastros auxiliares** de categorias e formas de pagamento, com renomeação, **cor opcional por categoria** e exclusão com reatribuição.
 - **Contas a pagar** com recorrência (mensal, semanal, anual; término por data ou por quantidade), ocorrências geradas automaticamente, pagamento com ou sem lançamento em Movimentações e desfazer, agendamento, agenda de atrasadas/hoje/próximos 7 dias e contador no menu.
 - **Lembretes por e-mail** das contas a pagar que ainda não foram agendadas, com avisos nos marcos D-3, D-2, D-1 e D0.
@@ -168,6 +168,68 @@ $env:BILL_REMINDER_SMTP_PASSWORD = "segredo"
 npm.cmd start
 ```
 
+## Publicação na Cloudflare
+
+O GitHub Actions (`.github/workflows/deploy.yml`) publica depois de build, testes e `smoke:worker`:
+
+| Branch    | Ambiente (`--env`) | Worker          | Endereço |
+| --------- | ------------------ | --------------- | -------- |
+| `develop` | `test`             | `finance-teste` | `https://finance-teste.<conta>.workers.dev` |
+| `master`  | `production`       | `finance`       | `https://finance.djctecnologia.com.br` |
+
+Cada ambiente tem o próprio banco (um Durable Object com SQLite) e os próprios segredos. O nível de cima do `server/wrangler.jsonc` serve só ao emulador: publique sempre com `--env`.
+
+### Variáveis do Worker (Cloudflare)
+
+| Variável             | Descrição |
+| -------------------- | --------- |
+| `ACCESS_TEAM_DOMAIN` | Host do time no Cloudflare Access, ex.: `time.cloudflareaccess.com` |
+| `ACCESS_AUD`         | Audience (AUD) da aplicação no Access; um por ambiente |
+| `ACCESS_CERTS_URL`   | Endereço alternativo das chaves; só vale com o host `localhost`/`127.0.0.1` (usado pelo `smoke:worker`) |
+
+Sem `ACCESS_TEAM_DOMAIN` e `ACCESS_AUD` o Worker recusa todas as requisições.
+
+Os dois primeiros são **segredos de cada Worker** (não entram no `wrangler.jsonc`). O deploy usa ainda dois **segredos de Environment no GitHub** (`test` e `production`):
+
+| Segredo                 | Descrição |
+| ----------------------- | --------- |
+| `CLOUDFLARE_API_TOKEN`  | Token de API que publica os Workers |
+| `CLOUDFLARE_ACCOUNT_ID` | ID da conta Cloudflare |
+
+Sem eles o job avisa e termina sem publicar.
+
+### Roteiro (uma vez)
+
+Os nomes de menu do painel vêm da documentação da Cloudflare; o roteiro **ainda não foi executado numa conta real** e o painel pode ter mudado.
+
+1. **Conta.** O domínio `djctecnologia.com.br` precisa estar na mesma conta Cloudflare do Worker, sem registro DNS já criado para `finance`. Abra **Workers & Pages** uma vez para a conta ganhar o subdomínio `workers.dev`.
+2. **Zero Trust.** Ative, escolha o nome do time (o domínio fica `<time>.cloudflareaccess.com`, visível em **Zero Trust > Settings**) e o plano Free, que pode pedir dados de pagamento. Em métodos de login, adicione **One-time PIN** (código por e-mail).
+3. **Token no GitHub.** Crie um token de API pelo modelo **Edit Cloudflare Workers**, restrito à sua conta e ao domínio. Ele precisa de **Workers Scripts: Edit** (conta) e **Workers Routes: Edit** (zona `djctecnologia.com.br`); se a primeira publicação falhar por permissão, dê **Workers Admin**. No repositório, em **Settings > Environments**, crie `test` (em **Deployment branches and tags**, só `develop`) e `production` (só `master`) e grave **em cada um** os segredos `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` (não nos segredos do repositório, que qualquer branch lê). Recomendado: em **Settings > Rules**, exigir PR para a `master`.
+4. **Primeira publicação do teste.** Um push na `develop` publica; se o merge veio antes dos segredos, use **Actions > Deploy > Re-run all jobs**.
+5. **Um Access por endereço**, cada um com uma única política **Allow** cujo **Include** é **Emails** com o seu e-mail, e nada mais (nem domínio de e-mail, nem "Everyone", nem regra Bypass):
+   - teste: **Workers & Pages > finance-teste > Settings > Domains & Routes**, em `workers.dev` use **Enable Cloudflare Access** e depois **Manage Cloudflare Access** para trocar a política (ela nasce com um nome como `finance-teste - Production`);
+   - produção: **Zero Trust > Access controls > Applications > Create new application > Self-hosted and private**, com o hostname `finance.djctecnologia.com.br` (pode ser criado antes da primeira publicação).
+6. **Segredos do Worker.** Copie o **Application Audience (AUD) Tag** de cada aplicação (em **Additional settings**) e grave, na sua máquina:
+
+   ```sh
+   cd server
+   npx wrangler login
+   npx wrangler secret put ACCESS_TEAM_DOMAIN --env test   # <time>.cloudflareaccess.com, sem https://
+   npx wrangler secret put ACCESS_AUD --env test
+   ```
+
+   **Publique primeiro**, para o segredo ir para o Worker criado pelo CI. Até os dois estarem gravados, a API recusa tudo (401), o que é esperado.
+7. **Conferir.** Numa janela anônima o endereço deve pedir o código do Access; `curl -i https://finance-teste.<conta>.workers.dev/api/categories` não pode devolver dados; depois de entrar, o app deve listar normalmente.
+8. **Produção.** Só depois do teste conferido: merge do PR de release `develop` → `master` e, com o Worker `finance` criado, repita o passo 6 com `--env production` e o AUD da aplicação de produção, e o passo 7 no domínio.
+
+### O que muda na nuvem
+
+- **Migrações rodam sozinhas** quando o Worker publicado abre o banco; não há passo de `db:migrate`.
+- **Não há backup nem restauração pelo app:** `db:backup`, `db:restore`, `db:reset:*` e `db:migrate` só valem para o banco local. A Cloudflare oferece recuperação pontual de 30 dias para Durable Objects com SQLite, mas usá-la exige código que este projeto não tem (e não foi testada).
+- **Não apague nem renomeie os Workers:** o banco pertence a eles.
+- O banco publicado começa vazio; anexos têm limite de 1,9 MB; lembretes por e-mail e consulta da NFC-e no portal ficam só no app local.
+- Limites de CPU e de inicialização num deploy real ainda não foram medidos.
+
 ## Contas a pagar
 
 O módulo é uma **agenda de pagamentos**: registra o que vence, o que foi agendado no banco e o que foi pago. Ligar um pagamento a um lançamento é opcional.
@@ -176,7 +238,7 @@ O módulo é uma **agenda de pagamentos**: registra o que vence, o que foi agend
 - O estado gravado é só **aberta**, **paga** ou **pulada**. **Atrasada**, **vence hoje**, **agendada** e **futura** são calculados na leitura a partir das datas.
 - **Pagar** tem três modos: só marcar como paga; criar o lançamento de saída; ou vincular um lançamento já existente (ex.: importado do extrato). As regras do vínculo estão em **Regras de negócio**.
 - **Pagamento parcial** (`partial: true`): registra o valor e mantém a conta em aberto até a soma dos pagamentos alcançar o valor previsto. Sem a opção, o pagamento quita a conta com qualquer valor (contas de valor variável) e soma os parciais anteriores.
-- **Excluir** uma ocorrência de recorrência a marca como pulada, para que a série não a recrie. Conta avulsa é excluída de fato. Conta com pagamento vinculado não pode ser excluída.
+- **Excluir** uma ocorrência de recorrência a marca como pulada, para que a série não a recrie. Conta avulsa é excluída de fato. Excluir a recorrência apaga as ocorrências abertas e puladas (as pagas ficam). Pulada que sobrou de uma recorrência excluída não conta como duplicada na importação. Conta com pagamento vinculado não pode ser excluída.
 - **Alterar uma recorrência** "em todas" muda descrição, valor, categoria e conta das ocorrências abertas sem pagamento; mudar a frequência ou o dia exige "desta data em diante", que encerra a regra atual na véspera e inicia uma nova.
 
 API (JSON; datas `AAAA-MM-DD`; valores em centavos):
@@ -193,7 +255,9 @@ API (JSON; datas `AAAA-MM-DD`; valores em centavos):
 | `POST /api/bills/group-pay` | Boleto agrupado: `{ ids, mode: 'transaction', paidAt, paymentMethodId, categoryId?, description? }` cria uma saída com o total; `{ ids, mode: 'link', transactionId }` vincula uma saída existente cujo valor é exatamente o total. Cada conta é quitada pelo que falta; desfazer o pagamento de qualquer uma desfaz o de todas |
 | `POST /api/bills/bulk-pay` · `/bulk-skip` | `{ ids, paidAt }` quita as contas em aberto pelo valor que falta, sem lançamento; `{ ids }` pula. Tudo ou nada: com uma conta paga, pulada ou (ao pular) com pagamento parcial, nenhuma muda e o erro 409 cita a conta |
 | `POST /api/bills/barcode/parse` | `{ barcode }` → `{ valid, kind, amountCents, dueDate, formatted }` ou `{ valid: false, error }`; `PUT /api/bills/:id` aceita `barcode` (vazio limpa) |
-| `POST /api/bills/:id/attachments` · `GET/DELETE /api/bills/:id/attachments/:attachmentId` | Anexo multipart (`file`: PDF, PNG ou JPEG, até 10 MB); o GET devolve o arquivo com o tipo certo |
+| `POST /api/bills/boleto/read` | Boleto em PDF (multipart `file`) → `{ barcode, beneficiary, suggestion: { description, categoryId, categoryName, source, basedOn } }`; não grava |
+| `POST /api/bills/:id/attachments/:attachmentId/barcode` | Procura a linha digitável no texto do PDF anexado: `{ found: true, digits, kind, amountCents, dueDate, formatted }` ou `{ found: false }`; não grava |
+| `POST /api/bills/:id/attachments` · `GET/DELETE /api/bills/:id/attachments/:attachmentId` | Anexo multipart (`file`: PDF, PNG ou JPEG, até 1,9 MB); o GET devolve o arquivo com o tipo certo |
 | `POST /api/bills/:id/schedule` | `{ scheduledFor }` registra (ou limpa, com `null`) o agendamento no banco |
 | `GET/POST /api/bill-templates`, `GET/PUT/DELETE /api/bill-templates/:id` | Recorrências; `PUT ?scope=future&from=AAAA-MM-DD` divide a série |
 | `POST /api/bill-templates/preview` | Próximas datas que a regra geraria, sem gravar |
@@ -206,12 +270,14 @@ Na tela **Contas a pagar**:
 - **Pagar** pede data e valor. "Registrar lançamento em Movimentações" vem desligado, a menos que a conta tenha conta padrão; ligado, cria a saída na conta escolhida. A opção **Pagamento parcial** mantém a conta em aberto; a linha mostra quanto já foi pago e quanto falta, e o próximo pagamento já sugere o restante. O aviso de confirmação tem **Desfazer** por alguns segundos quando é o primeiro pagamento da conta, e a linha paga ou parcialmente paga mantém o botão de desfazer. Com mais de um pagamento, ele abre a lista dos pagamentos para desfazer um de cada vez (desfazer o último, o que quitou a conta, a reabre com os demais como parciais) ou todos. O resumo do mês conta os parciais como pagos e só o restante como em aberto ou atrasado.
 - **Lista ou Calendário**: o calendário mostra o mês em semanas de domingo a sábado, com o total de cada dia e um marcador da situação mais urgente (atrasada, vence hoje, agendada, futura, paga). Clicar num dia mostra abaixo só as contas que vencem nele, com as mesmas ações da lista; ao abrir, vem selecionado o dia de hoje (ou o primeiro com conta em aberto). A escolha fica no endereço (`layout=calendar`) e respeita os filtros.
 - **Ações em massa**: marque as contas em aberto na lista do mês (a caixa do cabeçalho marca todas) e use **Marcar como pagas** (escolhe a data; cada conta é quitada pelo valor que falta, sem lançamento, ou, com **Registrar um lançamento só**, com uma saída do total na conta escolhida: o boleto agrupado) ou **Pular**. Uma conta com pagamento parcial não pode ser pulada. A seleção é limpa ao trocar de mês ou de filtro.
-- **Boleto e anexos** (ícone de clipe na linha, com o número de anexos): a **linha digitável** do boleto (47 dígitos) ou da conta de consumo/tributo (48) é conferida pelos dígitos verificadores enquanto se digita e mostra o valor e o vencimento que traz, com um botão para aplicá-los à conta; depois de salva, um ícone na linha copia o código. **Anexos** aceitam PDF, PNG ou JPEG (até 10 MB, 10 por conta; o tipo é conferido pelo conteúdo) e ficam no próprio banco, entrando no backup. Valem só para aquela ocorrência.
+- **Nova conta pelo boleto**: em **Nova conta**, **Preencher pelo boleto** lê o PDF (só com texto) e preenche o valor e o vencimento pela linha digitável, a descrição pelo beneficiário e, quando há histórico, a descrição e a categoria de uma conta anterior do mesmo credor (contas de consumo e tributos pela empresa no código de barras; boletos pelo nome do beneficiário). Descrição e categoria já digitadas não são trocadas. Ao salvar uma conta avulsa, o PDF fica anexado e a linha digitável gravada; numa recorrência, o boleto não é anexado.
+- **Boleto e anexos** (ícone de clipe na linha, com o número de anexos): a **linha digitável** do boleto (47 dígitos) ou da conta de consumo/tributo (48) é conferida pelos dígitos verificadores enquanto se digita e mostra o valor e o vencimento que traz, com um botão para aplicá-los à conta; depois de salva, um ícone na linha copia o código. **Ler** (ao lado de cada PDF anexado) procura a linha digitável no texto do PDF e preenche o campo para conferir e salvar; ao anexar um PDF numa conta ainda sem linha, a leitura é tentada sozinha. **Anexos** aceitam PDF, PNG ou JPEG (até 1,9 MB, 10 por conta; o tipo é conferido pelo conteúdo) e ficam no próprio banco, entrando no backup. Valem só para aquela ocorrência.
+- **Previsto × pago por mês**: no fim da tela, colunas com o previsto e o pago (com os parciais) dos 9 meses anteriores, do atual e dos 2 seguintes, com tabela equivalente.
 - **Atalhos**: **N** abre "Nova conta"; **P** paga as contas marcadas (uma só abre o diálogo de pagamento completo). Não valem enquanto se digita num campo ou com um diálogo aberto.
 - **Nova conta** com **Repetir** mostra as próximas datas calculadas pelo servidor antes de salvar. Editar uma conta recorrente pergunta se a alteração vale **só para esta** ou **para esta e as futuras**; mudar a repetição só é possível no segundo caso.
 - **Excluir** uma conta recorrente oferece **pular só esta** ou **excluir a recorrência** (as já pagas ficam no histórico).
 
-As rotas antigas `POST /api/bills/:id/status` e `/repeat` foram removidas. A importação de contas por planilha (tela **Importações → Importar contas a pagar**, ou o botão **Importar planilha** em Contas a pagar; rotas `POST /api/bills/import/preview` e `POST /api/bills/import`) mostra a prévia com o mapeamento das colunas, os erros por linha, as duplicadas (puladas por padrão) e a regra de repetição, e deixa tirar linhas antes de gravar. Ela continua aceitando a coluna **Situação** (`AG` vira agendada no vencimento; `PG`, paga sem lançamento). A coluna opcional **Repetição** transforma a linha em recorrência a partir do vencimento: `mensal`, `bimestral`, `trimestral`, `semestral`, `anual`, `semanal` ou `quinzenal`, com quantidade opcional (`12x`, `6 vezes`) e, nas mensais, `último dia útil` (ex.: `Mensal 12x`, `Mensal, último dia útil`). Vazio, `não` ou `avulsa` mantém a conta avulsa. Numa recorrência a Situação deve ficar vazia (o pagamento é marcado depois, na tela). A importação grava tudo ou nada e o resumo traz `createdTemplates`.
+As rotas antigas `POST /api/bills/:id/status` e `/repeat` foram removidas. A importação de contas por planilha (tela **Importações → Importar contas a pagar**, ou o botão **Importar planilha** em Contas a pagar; rotas `POST /api/bills/import/preview` e `POST /api/bills/import`) mostra a prévia com o mapeamento das colunas, os erros por linha, as duplicadas (puladas por padrão) e a regra de repetição, e deixa tirar linhas antes de gravar. Ela continua aceitando a coluna **Situação** (`AG` vira agendada no vencimento; `PG`, paga sem lançamento). A coluna opcional **Repetição** transforma a linha em recorrência a partir do vencimento: `mensal`, `bimestral`, `trimestral`, `semestral`, `anual`, `semanal` ou `quinzenal`, com quantidade opcional (`12x`, `6 vezes`) e, nas mensais, `último dia útil` (ex.: `Mensal 12x`, `Mensal, último dia útil`). Vazio, `não` ou `avulsa` mantém a conta avulsa. Numa recorrência a Situação vale para a primeira ocorrência (a do vencimento da linha); as seguintes nascem em aberto. A importação grava tudo ou nada e o resumo traz `createdTemplates`.
 
 Na migração `0015`, contas com situação `PG` viraram pagas na data de vencimento, sem lançamento vinculado (`migratedPayment`); `AG` virou agendada para o vencimento.
 
@@ -309,7 +375,7 @@ Com o canal ligado, ao importar uma NFC-e pela URL, a tela consulta o
 portal oficial do estado detectado (RJ, SP ou TO) a partir da URL do QR Code, mostra
 uma prévia identificada pela UF e só persiste depois da confirmação. Essa prévia fica
 na memória do servidor por até 10 minutos (no máximo 100 pendentes); se o servidor
-reiniciar ou o prazo passar, basta consultar o QR Code de novo. A tela **Compras** organiza as notas por ano e mês, mostra data, fornecedor, número de itens, pagamento, total e categoria, com filtros e resumo do período. A categoria é uma classificação local opcional; ela não altera os dados fiscais importados nem cria movimentações. Nos detalhes, é possível classificar cada item individualmente ou selecionar vários itens; também dá para criar uma categoria ali mesmo, com cor opcional, e aplicá-la imediatamente à seleção. Essa classificação é independente da categoria geral da compra e não altera os dados fiscais. Cada item guarda também o código do produto no emitente e o EAN, quando a nota informa. As formas de pagamento da nota ficam em linhas próprias, com o valor de cada uma; elas só são gravadas quando cobrem o total da nota (o excedente é troco), e os detalhes da compra mostram essa lista. Esses dados preparam o futuro módulo de produtos e não liquidam a compra: a conciliação continua sendo feita com movimentações e carteiras. O atalho **Importar NFC-e** leva ao fluxo central sem duplicar o formulário. Compras e itens ficam em tabelas
+reiniciar ou o prazo passar, basta consultar o QR Code de novo. A tela **Compras** organiza as notas por ano e mês, mostra data, fornecedor, número de itens, pagamento, total e categoria, com filtros e resumo do período. No topo, o gráfico **Compras por fornecedor** empilha o gasto dos 12 meses até o mês escolhido pelos 5 maiores fornecedores (agrupados pelo CNPJ) e "Outros"; ele mostra todas as compras, sem os filtros da lista. A categoria é uma classificação local opcional; ela não altera os dados fiscais importados nem cria movimentações. Nos detalhes, é possível classificar cada item individualmente ou selecionar vários itens; também dá para criar uma categoria ali mesmo, com cor opcional, e aplicá-la imediatamente à seleção. Essa classificação é independente da categoria geral da compra e não altera os dados fiscais. Cada item guarda também o código do produto no emitente e o EAN, quando a nota informa. As formas de pagamento da nota ficam em linhas próprias, com o valor de cada uma; elas só são gravadas quando cobrem o total da nota (o excedente é troco), e os detalhes da compra mostram essa lista. Esses dados preparam o futuro módulo de produtos e não liquidam a compra: a conciliação continua sendo feita com movimentações e carteiras. O atalho **Importar NFC-e** leva ao fluxo central sem duplicar o formulário. Compras e itens ficam em tabelas
 próprias, com deduplicação pela chave de acesso; nenhuma movimentação financeira
 é criada ou alterada durante a importação. Nos detalhes da compra, a conciliação
 oferece movimentações de saída de valor e data próximos (até 7 dias antes ou
@@ -407,7 +473,11 @@ suporte desta etapa.
 
 ## Importação
 
-Formatos aceitos: `.csv`, `.txt`, `.xls`, `.xlsx` e `.xlsm` (primeira planilha do arquivo, até 20.000 linhas e 25 MB).
+Formatos aceitos: `.csv`, `.txt`, `.xls`, `.xlsx` e `.xlsm` (primeira planilha do arquivo, até 20.000 linhas e 25 MB) e o extrato **OFX** do banco (`.ofx`/`.qfx`, versões 1.x em SGML e 2.x em XML, conta corrente ou cartão).
+
+No OFX, cada lançamento vira uma linha com a data do extrato (como data da compra e vencimento), a descrição (nome e memorando) e o valor com o sinal do banco; as colunas são reconhecidas sozinhas e a conta vem da **conta de destino do lote**. A categoria fica para a revisão (com as sugestões de sempre), e reimportar o mesmo extrato acusa as duplicadas. O leitor é próprio, sem biblioteca.
+
+**Formatos de banco reconhecidos** (perfis): quando o arquivo é de um banco conhecido, a prévia mostra o formato ao lado do nome do arquivo, mapeia as colunas sozinha e resume as descrições do banco. Hoje: **Nubank · conta corrente**, no CSV (`Data,Valor,Identificador,Descrição`) e no OFX; **Inter · conta corrente**, no CSV (o cabeçalho `Data Lançamento;Histórico;Descrição;Valor;Saldo` é achado depois das linhas de conta, período e saldo, e Histórico + Descrição viram a descrição) e no OFX. O arquivo TXT do Inter (CNAB) não é lido: use o CSV ou o OFX. "Transferência enviada pelo Pix - FULANO - CPF - BANCO Agência… Conta…" vira "Pix enviado - FULANO"; "Pagamento de boleto efetuado - X" vira "Boleto - X"; "Compra no débito - X" vira "Débito - X"; no Inter, `Pix enviado: "Cp :…-FULANO"` vira "Pix enviado - FULANO" e "Pagamento efetuado" vira "Pagamento"; o resto fica como veio. Um modelo de mapeamento salvo para o mesmo cabeçalho tem prioridade sobre o perfil. A duplicidade continua pegando lançamentos importados antes com a descrição longa (mesma data, valor e conta).
 
 1. Em **Importações**, escolha **Importar movimentações** e arraste o arquivo ou clique para selecionar.
 2. Confira o mapeamento das colunas. Obrigatórias: **Compra** (ou **Lançamento**) e **Valor**. **Data Compra** e **Vencimento** são opcionais, mas a linha precisa de pelo menos uma data válida.
@@ -527,6 +597,8 @@ Transferências internas movimentam dinheiro entre contas próprias e **não** s
 | ------------------------ | --------------------------------------------------------- |
 | `npm.cmd run dev`        | Backend + frontend em modo desenvolvimento                |
 | `npm.cmd run build`      | Compila backend e gera o build do frontend                |
+| `npm.cmd run build:worker` | Empacota o Worker sem publicar (`wrangler deploy --dry-run`; rode `build` antes) |
+| `npm.cmd run smoke:worker` | Testa o Worker no emulador local (rode `build` antes)   |
 | `npm.cmd start`          | Sobe o backend servindo o build de produção               |
 | `npm.cmd test`           | Executa a suíte de testes uma vez                         |
 | `npm.cmd run test:watch` | Executa os testes em watch mode                           |
@@ -568,6 +640,8 @@ Tabelas:
 Antes de aplicar uma migração que altere dados, gere um backup com `npm.cmd run db:backup`. As migrações nunca apagam lançamentos existentes.
 
 ## Backup e restauração
+
+Vale para o banco local; o publicado na Cloudflare não tem backup pelo app (ver [Publicação na Cloudflare](#publicação-na-cloudflare)).
 
 ### Backup pela aplicação
 
@@ -682,7 +756,7 @@ A suíte cobre:
 
 ## Limitações
 
-- Aplicação local para uso individual; não há autenticação nem controle de acesso.
+- Uso individual: o app local não tem login (escuta só em `127.0.0.1`); na Cloudflare o acesso é controlado pelo Cloudflare Access.
 - Apenas a primeira planilha de cada arquivo é lida.
 - O arquivo original da importação não é guardado, apenas o histórico do lote.
 - Importe apenas arquivos de origem confiável.
@@ -697,9 +771,9 @@ A suíte cobre:
 - Com `BILL_REMINDER_TRANSPORT=dry-run` nada é enviado e o agendador nem sobe — o aviso do dia não é consumido.
 - A CLI (`npm.cmd run reminders:run`) **pode** rodar com o backend no ar: a reserva atômica do lote no banco garante um único envio por marco em condições normais. A garantia é *at-least-once* (pode haver reenvio se o processo cair entre a aceitação pelo SMTP e a gravação de `sent`).
 - Não há confirmação de leitura, assinatura digital, configuração pela interface nem canal além de e-mail (WhatsApp e afins ficaram fora do escopo).
-- **Contas a pagar**: contas marcadas como pagas antes da migração `0015` não têm lançamento vinculado (aparecem como "paga antes da atualização"). Uma conta com pagamento parcial não pode ser pulada nem ter o valor reduzido abaixo do que já foi pago (igual ao já pago, ela é quitada). Não há leitura automática da linha digitável a partir do PDF anexado nem notificação do sistema além do contador no menu e do e-mail.
+- **Contas a pagar**: contas marcadas como pagas antes da migração `0015` não têm lançamento vinculado (aparecem como "paga antes da atualização"). Uma conta com pagamento parcial não pode ser pulada nem ter o valor reduzido abaixo do que já foi pago (igual ao já pago, ela é quitada). A linha digitável só é lida de PDFs com texto (um boleto escaneado precisa ser digitado). Não há notificação do sistema além do contador no menu e do e-mail.
 - **Recorrências** materializam ocorrências até 12 meses à frente e, para trás, no máximo 12 meses a partir de hoje: uma série com data inicial antiga não gera as ocorrências mais velhas que isso (a numeração "N de T" continua contada desde a data inicial).
-- **Sugestão de pagamento na importação** é heurística (valor igual ou dentro da faixa, até 5 dias, descrição parecida). Na revisão, os pares de alta confiança e sem disputa já vêm confirmados e são vinculados ao importar, a menos que você os mude para Rejeitar ou Pendente; os demais só com confirmação. O servidor não vincula nada sem decisão enviada pela tela. Não procura contas já pagas nem lançamentos gravados antes da importação.
+- **Sugestão de pagamento na importação** é heurística (valor igual ou dentro da faixa, até 5 dias, descrição parecida). Uma saída sem conta que case sozinha pode ser sugerida como **boleto agrupado** quando o valor é exatamente a soma do que falta em 2 a 4 contas em aberto até 5 dias da data; essa sugestão nunca vem confirmada e, confirmada, vincula o lançamento a todas as contas do grupo. Na revisão, os pares de alta confiança e sem disputa já vêm confirmados e são vinculados ao importar, a menos que você os mude para Rejeitar ou Pendente; os demais só com confirmação. O servidor não vincula nada sem decisão enviada pela tela. Não procura contas já pagas nem lançamentos gravados antes da importação.
 
 ## Solução de problemas
 
