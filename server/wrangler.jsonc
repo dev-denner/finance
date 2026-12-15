@@ -1,6 +1,11 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "name": "finance",
+  // O nível de cima é só do emulador (smoke:worker). Publicar exige `--env`; um
+  // `wrangler deploy` sem ele não ganha endereço nem toca nos Workers publicados
+  // (mas cria um `finance-local` avulso na conta).
+  "name": "finance-local",
+  "workers_dev": false,
+  "preview_urls": false,
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -18,5 +23,21 @@
     "better-sqlite3": "./worker-stubs/better-sqlite3.js",
     "playwright-core": "./worker-stubs/playwright-core.js",
     "@fastify/static": "./worker-stubs/fastify-static.js"
+  },
+  // Ambientes não herdam `define`, `vars`, Durable Objects nem rotas: repetir aqui.
+  // ACCESS_TEAM_DOMAIN e ACCESS_AUD são segredos de cada Worker (`wrangler secret put`).
+  "env": {
+    "test": {
+      "name": "finance-teste",
+      "workers_dev": true,
+      "define": { "__dirname": "\"/\"" },
+      "durable_objects": { "bindings": [{ "name": "FINANCE", "class_name": "Finance" }] }
+    },
+    "production": {
+      "name": "finance",
+      "routes": [{ "pattern": "finance.djctecnologia.com.br", "custom_domain": true }],
+      "define": { "__dirname": "\"/\"" },
+      "durable_objects": { "bindings": [{ "name": "FINANCE", "class_name": "Finance" }] }
+    }
   }
 }
