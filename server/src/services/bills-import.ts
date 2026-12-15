@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, ne } from 'drizzle-orm';
 import type { AppDatabase } from '../db/client';
 import { categories, scheduledBills } from '../db/schema';
 import { parseDateValue } from '../lib/dates';
@@ -316,6 +316,8 @@ function existingBillFingerprints(db: AppDatabase): Set<string> {
     .select({ description: scheduledBills.description, amountCents: scheduledBills.amountCents, dueDate: scheduledBills.dueDate, categoryName: categories.name })
     .from(scheduledBills)
     .innerJoin(categories, eq(scheduledBills.categoryId, categories.id))
+    // Pulada é como o usuário "exclui" uma ocorrência: não impede reimportar.
+    .where(ne(scheduledBills.state, 'skipped'))
     .all();
   return new Set(
     rows.map((row) => [normalizeName(row.description), row.amountCents, row.dueDate, normalizeName(row.categoryName)].join('|')),
