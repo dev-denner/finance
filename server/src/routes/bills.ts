@@ -126,8 +126,8 @@ export function registerBillRoutes(app: FastifyInstance, db: AppDatabase) {
 
   app.get('/api/bills', async (request) => {
     const query = parseWith(billListQuerySchema, request.query, 'Filtros de contas inválidos.');
-    const now = new Date();
-    return listBills(db, query.year ?? now.getFullYear(), query.month ?? now.getMonth() + 1, {
+    const [year, month] = todayIso().split('-').map(Number);
+    return listBills(db, query.year ?? year, query.month ?? month, {
       state: query.state,
       search: query.q,
       categoryId: query.categoryId,

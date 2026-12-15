@@ -1,5 +1,6 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, not, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, isNotNull, isNull, lt, lte, not, or, sql, type SQL } from 'drizzle-orm';
 import type { AppDatabase } from '../db/client';
+import { inIds } from '../db/sql';
 import { estimateFirstInstallmentDate } from '../lib/installments';
 import { categories, paymentMethods, purchaseSettlements, transactions, type Transaction } from '../db/schema';
 import { parseDateValue } from '../lib/dates';
@@ -23,7 +24,7 @@ import {
 
 function ensureNoActivePurchaseSettlement(db: AppDatabase, ids: number[]): void {
   const active = db.select({ id: purchaseSettlements.id }).from(purchaseSettlements)
-    .where(and(inArray(purchaseSettlements.transactionId, ids), isNull(purchaseSettlements.reversedAt))).get();
+    .where(and(inIds(purchaseSettlements.transactionId, ids), isNull(purchaseSettlements.reversedAt))).get();
   if (active) throw conflict('Esta movimentação está conciliada com uma compra. Desfaça a conciliação antes de editar ou excluir.');
 }
 
@@ -194,7 +195,7 @@ export function applyKindCondition(kind: TransactionKind): SQL | undefined {
   }
 }
 
-function buildConditions(filters: ListTransactionsFilters): SQL[] {
+function buildConditions(db: AppDatabase, filters: ListTransactionsFilters): SQL[] {
   const conditions: SQL[] = [];
   const dateColumn = filters.dateField === 'purchase' ? transactions.purchaseDate : transactions.dueDate;
 
@@ -215,16 +216,18 @@ function buildConditions(filters: ListTransactionsFilters): SQL[] {
     conditions.push(eq(transactions.paymentMethodId, filters.paymentMethodId));
   }
 
-  const search = normalizeName(filters.search ?? '');
-  if (search) {
-    const escaped = search.replace(/[!%_]/g, (char) => `!${char}`);
-    conditions.push(
-      sql`normalize_search(${transactions.description}) like ${`%${escaped}%`} escape '!'`,
-    );
-  }
-
   const kindCondition = applyKindCondition(filters.kind ?? 'all');
   if (kindCondition) conditions.push(kindCondition);
+
+  const search = normalizeName(filters.search ?? '');
+  if (search) {
+    // O Durable Object não tem funções próprias: a normalização é feita aqui, só nas linhas que passam
+    // nos demais filtros (por isso este bloco é o último).
+    const matches = db.select({ id: transactions.id, description: transactions.description }).from(transactions)
+      .where(and(...conditions)).all()
+      .filter((row) => normalizeName(row.description).includes(search));
+    conditions.push(inIds(transactions.id, matches.map((row) => row.id)));
+  }
 
   return conditions;
 }
@@ -463,8 +466,8 @@ export function deleteTransaction(db: AppDatabase, id: number): void {
   ensureNoActivePurchaseSettlement(db, [id]);
   ensureTransactionCanBeRemoved(db, [id]);
   ensureTransactionsNotBillPayments(db, [id]);
-  const result = db.delete(transactions).where(eq(transactions.id, id)).run();
-  if (result.changes === 0) throw notFound('Lançamento não encontrado.');
+  const removed = db.delete(transactions).where(eq(transactions.id, id)).returning({ id: transactions.id }).all();
+  if (removed.length === 0) throw notFound('Lançamento não encontrado.');
 }
 
 function normalizeIds(ids: unknown): number[] {
@@ -523,8 +526,9 @@ export function bulkUpdateTransactions(
   return db
     .update(transactions)
     .set(values)
-    .where(inArray(transactions.id, ids))
-    .run().changes;
+    .where(inIds(transactions.id, ids))
+    .returning({ id: transactions.id })
+    .all().length;
 }
 
 export function bulkDeleteTransactions(db: AppDatabase, idsInput: unknown): number {
@@ -532,11 +536,11 @@ export function bulkDeleteTransactions(db: AppDatabase, idsInput: unknown): numb
   ensureNoActivePurchaseSettlement(db, ids);
   ensureTransactionCanBeRemoved(db, ids);
   ensureTransactionsNotBillPayments(db, ids);
-  return db.delete(transactions).where(inArray(transactions.id, ids)).run().changes;
+  return db.delete(transactions).where(inIds(transactions.id, ids)).returning({ id: transactions.id }).all().length;
 }
 
 export function listTransactions(db: AppDatabase, filters: ListTransactionsFilters) {
-  const conditions = buildConditions(filters);
+  const conditions = buildConditions(db, filters);
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
   const sortColumn =
@@ -547,9 +551,9 @@ export function listTransactions(db: AppDatabase, filters: ListTransactionsFilte
         : filters.sortBy === 'description'
           ? sql`lower(${transactions.description})`
           : filters.sortBy === 'categoryName'
-            ? sql`normalize_search(${categories.name})`
+            ? categories.normalizedName
             : filters.sortBy === 'paymentMethodName'
-              ? sql`normalize_search(${paymentMethods.name})`
+              ? paymentMethods.normalizedName
               : filters.sortBy === 'createdAt'
                 ? transactions.createdAt
                 : transactions.dueDate;

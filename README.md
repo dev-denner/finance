@@ -118,6 +118,16 @@ $env:PORT = "4000"
 npm.cmd run dev
 ```
 
+### Variáveis do Worker (Cloudflare)
+
+| Variável             | Descrição |
+| -------------------- | --------- |
+| `ACCESS_TEAM_DOMAIN` | Host do time no Cloudflare Access, ex.: `time.cloudflareaccess.com` |
+| `ACCESS_AUD`         | Audience (AUD) da aplicação no Access; um por ambiente |
+| `ACCESS_CERTS_URL`   | Endereço alternativo das chaves; só vale com o host `localhost`/`127.0.0.1` (usado pelo `smoke:worker`) |
+
+Sem `ACCESS_TEAM_DOMAIN` e `ACCESS_AUD` o Worker recusa todas as requisições.
+
 ### Variáveis dos lembretes por e-mail
 
 Recurso opcional: **sem `BILL_REMINDER_TO` nada é enviado** e o aplicativo
@@ -195,7 +205,7 @@ API (JSON; datas `AAAA-MM-DD`; valores em centavos):
 | `POST /api/bills/barcode/parse` | `{ barcode }` → `{ valid, kind, amountCents, dueDate, formatted }` ou `{ valid: false, error }`; `PUT /api/bills/:id` aceita `barcode` (vazio limpa) |
 | `POST /api/bills/boleto/read` | Boleto em PDF (multipart `file`) → `{ barcode, beneficiary, suggestion: { description, categoryId, categoryName, source, basedOn } }`; não grava |
 | `POST /api/bills/:id/attachments/:attachmentId/barcode` | Procura a linha digitável no texto do PDF anexado: `{ found: true, digits, kind, amountCents, dueDate, formatted }` ou `{ found: false }`; não grava |
-| `POST /api/bills/:id/attachments` · `GET/DELETE /api/bills/:id/attachments/:attachmentId` | Anexo multipart (`file`: PDF, PNG ou JPEG, até 10 MB); o GET devolve o arquivo com o tipo certo |
+| `POST /api/bills/:id/attachments` · `GET/DELETE /api/bills/:id/attachments/:attachmentId` | Anexo multipart (`file`: PDF, PNG ou JPEG, até 1,9 MB); o GET devolve o arquivo com o tipo certo |
 | `POST /api/bills/:id/schedule` | `{ scheduledFor }` registra (ou limpa, com `null`) o agendamento no banco |
 | `GET/POST /api/bill-templates`, `GET/PUT/DELETE /api/bill-templates/:id` | Recorrências; `PUT ?scope=future&from=AAAA-MM-DD` divide a série |
 | `POST /api/bill-templates/preview` | Próximas datas que a regra geraria, sem gravar |
@@ -209,7 +219,7 @@ Na tela **Contas a pagar**:
 - **Lista ou Calendário**: o calendário mostra o mês em semanas de domingo a sábado, com o total de cada dia e um marcador da situação mais urgente (atrasada, vence hoje, agendada, futura, paga). Clicar num dia mostra abaixo só as contas que vencem nele, com as mesmas ações da lista; ao abrir, vem selecionado o dia de hoje (ou o primeiro com conta em aberto). A escolha fica no endereço (`layout=calendar`) e respeita os filtros.
 - **Ações em massa**: marque as contas em aberto na lista do mês (a caixa do cabeçalho marca todas) e use **Marcar como pagas** (escolhe a data; cada conta é quitada pelo valor que falta, sem lançamento, ou, com **Registrar um lançamento só**, com uma saída do total na conta escolhida: o boleto agrupado) ou **Pular**. Uma conta com pagamento parcial não pode ser pulada. A seleção é limpa ao trocar de mês ou de filtro.
 - **Nova conta pelo boleto**: em **Nova conta**, **Preencher pelo boleto** lê o PDF (só com texto) e preenche o valor e o vencimento pela linha digitável, a descrição pelo beneficiário e, quando há histórico, a descrição e a categoria de uma conta anterior do mesmo credor (contas de consumo e tributos pela empresa no código de barras; boletos pelo nome do beneficiário). Descrição e categoria já digitadas não são trocadas. Ao salvar uma conta avulsa, o PDF fica anexado e a linha digitável gravada; numa recorrência, o boleto não é anexado.
-- **Boleto e anexos** (ícone de clipe na linha, com o número de anexos): a **linha digitável** do boleto (47 dígitos) ou da conta de consumo/tributo (48) é conferida pelos dígitos verificadores enquanto se digita e mostra o valor e o vencimento que traz, com um botão para aplicá-los à conta; depois de salva, um ícone na linha copia o código. **Ler** (ao lado de cada PDF anexado) procura a linha digitável no texto do PDF e preenche o campo para conferir e salvar; ao anexar um PDF numa conta ainda sem linha, a leitura é tentada sozinha. **Anexos** aceitam PDF, PNG ou JPEG (até 10 MB, 10 por conta; o tipo é conferido pelo conteúdo) e ficam no próprio banco, entrando no backup. Valem só para aquela ocorrência.
+- **Boleto e anexos** (ícone de clipe na linha, com o número de anexos): a **linha digitável** do boleto (47 dígitos) ou da conta de consumo/tributo (48) é conferida pelos dígitos verificadores enquanto se digita e mostra o valor e o vencimento que traz, com um botão para aplicá-los à conta; depois de salva, um ícone na linha copia o código. **Ler** (ao lado de cada PDF anexado) procura a linha digitável no texto do PDF e preenche o campo para conferir e salvar; ao anexar um PDF numa conta ainda sem linha, a leitura é tentada sozinha. **Anexos** aceitam PDF, PNG ou JPEG (até 1,9 MB, 10 por conta; o tipo é conferido pelo conteúdo) e ficam no próprio banco, entrando no backup. Valem só para aquela ocorrência.
 - **Previsto × pago por mês**: no fim da tela, colunas com o previsto e o pago (com os parciais) dos 9 meses anteriores, do atual e dos 2 seguintes, com tabela equivalente.
 - **Atalhos**: **N** abre "Nova conta"; **P** paga as contas marcadas (uma só abre o diálogo de pagamento completo). Não valem enquanto se digita num campo ou com um diálogo aberto.
 - **Nova conta** com **Repetir** mostra as próximas datas calculadas pelo servidor antes de salvar. Editar uma conta recorrente pergunta se a alteração vale **só para esta** ou **para esta e as futuras**; mudar a repetição só é possível no segundo caso.
@@ -535,6 +545,8 @@ Transferências internas movimentam dinheiro entre contas próprias e **não** s
 | ------------------------ | --------------------------------------------------------- |
 | `npm.cmd run dev`        | Backend + frontend em modo desenvolvimento                |
 | `npm.cmd run build`      | Compila backend e gera o build do frontend                |
+| `npm.cmd run build:worker` | Empacota o Worker sem publicar (`wrangler deploy --dry-run`; rode `build` antes) |
+| `npm.cmd run smoke:worker` | Testa o Worker no emulador local (rode `build` antes)   |
 | `npm.cmd start`          | Sobe o backend servindo o build de produção               |
 | `npm.cmd test`           | Executa a suíte de testes uma vez                         |
 | `npm.cmd run test:watch` | Executa os testes em watch mode                           |

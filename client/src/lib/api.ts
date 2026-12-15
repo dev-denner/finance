@@ -71,8 +71,20 @@ export class ApiError extends Error {
   }
 }
 
+const RELOAD_KEY = 'finance:reloaded-at';
+
+/** 401 = sessão do Cloudflare Access vencida: recarregar leva ao login. No máximo uma vez por minuto, para não entrar em laço. */
+function reloadForLogin(): void {
+  const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
+  if (Date.now() - last < 60_000) return;
+  sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  window.location.reload();
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
+  // Sem ele o Access responde a sessão vencida com 302 para outro domínio (que o fetch não segue), e não com 401.
+  headers.set('X-Requested-With', 'XMLHttpRequest');
   if (options.body && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
@@ -89,6 +101,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   if (!response.ok) {
+    if (response.status === 401) reloadForLogin();
     const data = (payload ?? {}) as {
       error?: string;
       issues?: { path?: string; message: string }[];

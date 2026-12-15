@@ -239,7 +239,7 @@ export function BoletoDialog({
             />
           </div>
           {current.attachments.length === 0 ? (
-            <p className="text-[12px] text-ink-500 dark:text-ink-400">Nenhum anexo. Envie o boleto em PDF ou uma foto (PNG/JPEG), até 10 MB.</p>
+            <p className="text-[12px] text-ink-500 dark:text-ink-400">Nenhum anexo. Envie o boleto em PDF ou uma foto (PNG/JPEG), até 1,9 MB.</p>
           ) : (
             <ul className="divide-y divide-ink-100 rounded-lg border border-ink-200 text-[13px] dark:divide-ink-800 dark:border-ink-800">
               {current.attachments.map((attachment) => {

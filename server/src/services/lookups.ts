@@ -299,19 +299,19 @@ export function deleteLookup(
       if (kind === 'category') {
         const result = tx.update(transactions)
           .set({ categoryId: reassignTo, updatedAt: new Date().toISOString() })
-          .where(eq(transactions.categoryId, id)).run();
-        const purchasesResult = tx.update(purchases).set({ categoryId: reassignTo }).where(eq(purchases.categoryId, id)).run();
-        const itemsResult = tx.update(purchaseItems).set({ categoryId: reassignTo }).where(eq(purchaseItems.categoryId, id)).run();
-        reassigned = result.changes + purchasesResult.changes + itemsResult.changes;
+          .where(eq(transactions.categoryId, id)).returning({ id: transactions.id }).all();
+        const purchasesResult = tx.update(purchases).set({ categoryId: reassignTo }).where(eq(purchases.categoryId, id)).returning({ id: purchases.id }).all();
+        const itemsResult = tx.update(purchaseItems).set({ categoryId: reassignTo }).where(eq(purchaseItems.categoryId, id)).returning({ id: purchaseItems.id }).all();
+        reassigned = result.length + purchasesResult.length + itemsResult.length;
       } else {
         const result = tx.update(transactions)
           .set({ paymentMethodId: reassignTo, updatedAt: new Date().toISOString() })
-          .where(eq(transactions.paymentMethodId, id)).run();
+          .where(eq(transactions.paymentMethodId, id)).returning({ id: transactions.id }).all();
         const settlements = tx.update(purchaseSettlements).set({ paymentMethodId: reassignTo })
-          .where(eq(purchaseSettlements.paymentMethodId, id)).run();
+          .where(eq(purchaseSettlements.paymentMethodId, id)).returning({ id: purchaseSettlements.id }).all();
         const adjustments = tx.update(paymentBalanceAdjustments).set({ paymentMethodId: reassignTo })
-          .where(eq(paymentBalanceAdjustments.paymentMethodId, id)).run();
-        reassigned = result.changes + settlements.changes + adjustments.changes;
+          .where(eq(paymentBalanceAdjustments.paymentMethodId, id)).returning({ id: paymentBalanceAdjustments.id }).all();
+        reassigned = result.length + settlements.length + adjustments.length;
       }
     }
 

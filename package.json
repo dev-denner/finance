@@ -15,6 +15,8 @@
     "start": "npm run start -w server",
     "test": "npm run test -w server && npm run test -w client",
     "test:watch": "npm run test:watch -w server",
+    "smoke:worker": "npm run smoke:worker -w server",
+    "build:worker": "npm run build:worker -w server",
     "db:generate": "npm run db:generate -w server",
     "db:migrate": "npm run db:migrate -w server",
     "db:backup": "npm run db:backup -w server",

@@ -21,3 +21,5 @@ backups/
 coverage/
 client/dist/
 client/.vite/
+.wrangler/
+.dev.vars*

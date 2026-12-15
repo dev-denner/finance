@@ -78,10 +78,36 @@ describe('contas — anexos', () => {
     const target = bill();
     expect(() => addBillAttachment(handle.db, target.id, { buffer: Buffer.from('MZ executável'), filename: 'boleto.pdf' })).toThrow(/PDF, PNG ou JPEG/);
     expect(() => addBillAttachment(handle.db, target.id, { buffer: Buffer.alloc(0), filename: 'x.pdf' })).toThrow(/vazio/);
-    expect(() => addBillAttachment(handle.db, target.id, { buffer: Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]), filename: 'x.pdf' })).toThrow(/10 MB/);
+    expect(() => addBillAttachment(handle.db, target.id, { buffer: Buffer.concat([PDF, Buffer.alloc(1_900_001 - PDF.length)]), filename: 'x.pdf' })).toThrow('O anexo pode ter no máximo 1,9 MB.');
     for (let index = 0; index < MAX_ATTACHMENTS_PER_BILL; index += 1) addBillAttachment(handle.db, target.id, { buffer: PDF, filename: `${index}.pdf` });
     expect(() => addBillAttachment(handle.db, target.id, { buffer: PDF, filename: 'extra.pdf' })).toThrow(/no máximo/);
     expect(() => addBillAttachment(handle.db, 9999, { buffer: PDF, filename: 'x.pdf' })).toThrow(/não encontrada/);
+  });
+
+  it('aceita anexo de 1.900.000 bytes e responde 400 com 1,9 MB a partir de 1.900.001', async () => {
+    const target = bill();
+    const atLimit = Buffer.concat([PDF, Buffer.alloc(1_900_000 - PDF.length, 0x20)]);
+    expect(addBillAttachment(handle.db, target.id, { buffer: atLimit, filename: 'limite.pdf' }).sizeBytes).toBe(1_900_000);
+
+    const app = await buildApp({ db: handle.db, logger: false });
+    try {
+      const boundary = 'financelimitboundary';
+      const payload = Buffer.concat([
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="grande.pdf"\r\nContent-Type: application/pdf\r\n\r\n`),
+        Buffer.concat([atLimit, Buffer.alloc(1, 0x20)]),
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+      const upload = await app.inject({
+        method: 'POST',
+        url: `/api/bills/${target.id}/attachments`,
+        payload,
+        headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      });
+      expect(upload.statusCode).toBe(400);
+      expect(upload.json()).toMatchObject({ error: 'O anexo pode ter no máximo 1,9 MB.' });
+    } finally {
+      await app.close();
+    }
   });
 
   it('excluir o anexo ou a conta remove o arquivo; anexo de outra conta não é acessível', () => {

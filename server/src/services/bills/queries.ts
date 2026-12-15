@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, lt, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, lt, lte, type SQL } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client';
 import { scheduledBills } from '../../db/schema';
 import { addMonthsIso, todayIso } from '../../lib/dates';
@@ -52,19 +52,17 @@ function filterConditions(options: BillListOptions): SQL[] {
   if (options.categoryId !== undefined) {
     conditions.push(eq(scheduledBills.categoryId, options.categoryId));
   }
-  const search = options.search ? normalizeName(options.search) : '';
-  if (search) {
-    conditions.push(sql`normalize_search(${scheduledBills.description}) like ${`%${search}%`}`);
-  }
   return conditions;
 }
 
-function queryBills(db: AppDatabase, conditions: SQL[], today: string): BillDto[] {
+/** A busca sem acentos é feita em JS (o Durable Object não tem funções próprias), só nas linhas já filtradas. */
+function queryBills(db: AppDatabase, conditions: SQL[], today: string, searchText = ''): BillDto[] {
+  const search = normalizeName(searchText);
   const rows = billSelection(db)
     .where(and(...conditions))
     .orderBy(asc(scheduledBills.dueDate), asc(scheduledBills.id))
     .all();
-  return toBillDtos(db, rows, today);
+  return toBillDtos(db, search ? rows.filter((row) => normalizeName(row.bill.description).includes(search)) : rows, today);
 }
 
 /** Contas com vencimento no intervalo (inclusive). Garante as ocorrências das recorrências antes. */
@@ -81,6 +79,7 @@ export function listBillsBetween(
     db,
     [gte(scheduledBills.dueDate, from), lte(scheduledBills.dueDate, to), ...filterConditions(options)],
     today,
+    options.search,
   );
   return { bills, summary: summarize(bills) };
 }
