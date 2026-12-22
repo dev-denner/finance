@@ -27,6 +27,7 @@ import {
   listTransactions,
   updateTransaction,
 } from '../services/transactions';
+import type { AccountInput } from '../services/accounts';
 import { linkTransfer, unlinkTransfer } from '../services/transfers';
 import { detectCandidatesForTransaction } from '../services/transfer-detection';
 import { isPairRejected } from '../services/reconciliation';
@@ -112,14 +113,19 @@ const LOOKUP_CONFIGS: { kind: LookupKind; base: string }[] = [
   { kind: 'payment', base: '/api/payment-methods' },
 ];
 
+function accountInput(body: ReturnType<typeof lookupWriteSchema.parse>): AccountInput {
+  const { accountType, institution, holder, lastDigits, closingDay, dueDay } = body;
+  return { accountType, institution, holder, lastDigits, closingDay, dueDay };
+}
+
 export function registerLookupRoutes(app: FastifyInstance, db: AppDatabase): void {
   for (const config of LOOKUP_CONFIGS) {
     app.get(config.base, async () => listLookups(db, config.kind));
 
     app.post(config.base, async (request, reply) => {
       const body = parseWith(lookupWriteSchema, request.body);
-      if (config.kind === 'payment' && body.balanceType === undefined) throw badRequest('Selecione o tipo da conta ou carteira.');
-      const created = createLookup(db, config.kind, body.name, body.color, body.classification, body.balanceType);
+      if (config.kind === 'payment' && body.balanceType === undefined && body.accountType === undefined) throw badRequest('Selecione o tipo da conta ou carteira.');
+      const created = createLookup(db, config.kind, body.name, body.color, body.classification, body.balanceType, accountInput(body));
       return reply.status(201).send(created);
     });
 
@@ -127,8 +133,8 @@ export function registerLookupRoutes(app: FastifyInstance, db: AppDatabase): voi
       const id = Number(request.params.id);
       if (!Number.isInteger(id) || id <= 0) throw badRequest('Registro inválido.');
       const body = parseWith(lookupWriteSchema, request.body);
-      if (config.kind === 'payment' && body.balanceType === undefined) throw badRequest('Selecione o tipo da conta ou carteira.');
-      return renameLookup(db, config.kind, id, body.name, body.color, body.classification, body.balanceType);
+      if (config.kind === 'payment' && body.balanceType === undefined && body.accountType === undefined) throw badRequest('Selecione o tipo da conta ou carteira.');
+      return renameLookup(db, config.kind, id, body.name, body.color, body.classification, body.balanceType, accountInput(body));
     });
 
     app.delete<{ Params: { id: string }; Querystring: { reassignTo?: string } }>(
