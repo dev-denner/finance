@@ -21,6 +21,7 @@ import m0018 from '../drizzle/0018_bill_payments_without_transaction.sql';
 import m0019 from '../drizzle/0019_bill_templates_last_business_day.sql';
 import m0020 from '../drizzle/0020_bill_payments_grouped.sql';
 import m0021 from '../drizzle/0021_bill_barcode_and_attachments.sql';
+import m0022 from '../drizzle/0022_account_details.sql';
 import journal from '../drizzle/meta/_journal.json';
 
 export default {
@@ -48,5 +49,6 @@ export default {
     m0019,
     m0020,
     m0021,
+    m0022,
   },
 };

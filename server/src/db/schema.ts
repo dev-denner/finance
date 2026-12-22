@@ -25,11 +25,27 @@ export const paymentMethods = sqliteTable(
     normalizedName: text('normalized_name').notNull(),
     /** Explicit balance behavior: credit may owe; debit and wallet require available balance. */
     balanceType: text('balance_type').$type<'credit' | 'debit' | 'wallet' | 'unclassified'>().notNull().default('unclassified'),
+    /** Tipo da conta; `balance_type` é derivado dele quando diferente de `unclassified`. */
+    accountType: text('account_type')
+      .$type<'checking' | 'savings' | 'credit_card' | 'benefit_card' | 'cash' | 'unclassified'>()
+      .notNull()
+      .default('unclassified'),
+    institution: text('institution'),
+    holder: text('holder'),
+    /** 4 últimos dígitos do cartão (texto, preserva zeros à esquerda). */
+    lastDigits: text('last_digits'),
+    /** Dia de fechamento e de vencimento da fatura; só cartão de crédito. */
+    closingDay: integer('closing_day'),
+    dueDay: integer('due_day'),
     createdAt: text('created_at').notNull().default(now),
   },
   (table) => [
     uniqueIndex('payment_methods_normalized_name_uq').on(table.normalizedName),
     check('payment_methods_balance_type_check', sql`${table.balanceType} in ('credit', 'debit', 'wallet', 'unclassified')`),
+    check('payment_methods_account_type_check', sql`${table.accountType} in ('checking', 'savings', 'credit_card', 'benefit_card', 'cash', 'unclassified')`),
+    check('payment_methods_last_digits_check', sql`${table.lastDigits} is null or (length(${table.lastDigits}) = 4 and ${table.lastDigits} not glob '*[^0-9]*')`),
+    check('payment_methods_closing_day_check', sql`${table.closingDay} is null or (${table.closingDay} between 1 and 31 and ${table.accountType} = 'credit_card')`),
+    check('payment_methods_due_day_check', sql`${table.dueDay} is null or (${table.dueDay} between 1 and 31 and ${table.accountType} = 'credit_card')`),
   ],
 );
 
