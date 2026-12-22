@@ -155,6 +155,8 @@ export function readWorkbook(buffer: Buffer, filename: string): ParsedWorkbook {
   const match = detectCsvProfile(headers);
   if (match) {
     const descriptionIndex = match.mapping.description;
+    const { bankIdColumn } = match;
+    if (bankIdColumn !== null) for (const row of rows) row.bankId = cellText(row.cells[bankIdColumn]) || null;
     for (const row of rows) {
       if (descriptionIndex === null || descriptionIndex === undefined) break;
       // Alguns bancos separam o tipo ("Pix enviado") do favorecido: a descrição junta os dois.

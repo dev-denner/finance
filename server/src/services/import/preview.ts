@@ -4,7 +4,7 @@ import { suggestCategory, type CategorySuggestionAlternative } from '../category
 import { normalizeName } from '../../lib/normalize';
 import { detectBillCandidates, detectCandidates } from './candidates';
 import { assertValidCategoryDecisions, buildDecisionsMap, effectiveCategoryName, effectivePaymentMethodName, lookupNames } from './decisions';
-import { fileComparable, loadDatabaseComparisons, probableDuplicateKey, transactionFingerprint } from './duplicates';
+import { fileComparable, fileDuplicateKey, loadDatabaseComparisons, probableDuplicateKey, transactionFingerprint } from './duplicates';
 import { type MappingWarning, effectiveMapping, mappingProblems } from './mapping';
 import { parseRowFields, rawMap } from './parse-row';
 import { applyTemplateMapping } from './templates';
@@ -79,6 +79,8 @@ export function previewImport(
     reason,
   });
 
+  // Lançamentos que já explicaram uma linha não servem de "provável" para outra.
+  const consumed = new Set<number | null>();
   const rows: PreviewRow[] = workbook.rows.map((row) => {
     const raw = rawMap(row, mapping);
     const override = overrides?.[String(row.rowNumber)] ?? {};
@@ -127,10 +129,14 @@ export function previewImport(
         paymentMethod: effectivePaymentMethod,
       });
 
-      const exactDatabase = comparisons.exact.get(fingerprint);
-      const exactFile = fileExact.get(fingerprint);
-      const probableDatabase = comparisons.probable.get(probableKey);
-      const probableFile = fileProbable.get(probableKey);
+      // Cada lançamento já gravado explica uma única linha do arquivo.
+      const exactDatabase = comparisons.exact.get(fingerprint)?.shift();
+      const fileKey = fileDuplicateKey(fingerprint, row.bankId);
+      const exactFile = fileExact.get(fileKey);
+      if (exactDatabase) consumed.add(exactDatabase.transactionId);
+      const probableDatabase = comparisons.probable.get(probableKey)?.find((item) => !consumed.has(item.transactionId));
+      const probableFileKey = fileDuplicateKey(probableKey, row.bankId);
+      const probableFile = fileProbable.get(probableFileKey);
 
       if (exactDatabase) {
         duplicate = duplicateInfo(
@@ -158,18 +164,18 @@ export function previewImport(
         );
       }
 
-      if (!fileExact.has(fingerprint)) {
+      if (!fileExact.has(fileKey)) {
         fileExact.set(
-          fingerprint,
+          fileKey,
           fileComparable(row.rowNumber, values, {
             paymentMethod: effectivePaymentMethod,
             category: effectiveCategory,
           }),
         );
       }
-      if (!fileProbable.has(probableKey)) {
+      if (!fileProbable.has(probableFileKey)) {
         fileProbable.set(
-          probableKey,
+          probableFileKey,
           fileComparable(row.rowNumber, values, {
             paymentMethod: effectivePaymentMethod,
             category: effectiveCategory,

@@ -162,7 +162,7 @@ export function ofxToWorkbook(buffer: Buffer, filename: string): ParsedWorkbook 
     };
     const cells = IMPORT_FIELDS.map((key) => values[key]);
     // Linha 1 é o cabeçalho, como numa planilha: o primeiro lançamento é a linha 2.
-    return { rowNumber: index + 2, cells, meta: cells.map(() => null) };
+    return { rowNumber: index + 2, cells, meta: cells.map(() => null), bankId: transaction.fitId };
   });
   const account = statement.accountId ? ` ${statement.accountId}` : '';
   return {

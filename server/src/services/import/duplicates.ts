@@ -45,8 +45,8 @@ export function probableDuplicateKey(input: {
 }
 
 export function loadDatabaseComparisons(db: AppDatabase): {
-  exact: Map<string, DuplicateCounterpart>;
-  probable: Map<string, DuplicateCounterpart>;
+  exact: Map<string, DuplicateCounterpart[]>;
+  probable: Map<string, DuplicateCounterpart[]>;
 } {
   const rows = db
     .select({
@@ -70,8 +70,8 @@ export function loadDatabaseComparisons(db: AppDatabase): {
     .orderBy(desc(transactions.id))
     .all();
 
-  const exact = new Map<string, DuplicateCounterpart>();
-  const probable = new Map<string, DuplicateCounterpart>();
+  const exact = new Map<string, DuplicateCounterpart[]>();
+  const probable = new Map<string, DuplicateCounterpart[]>();
 
   for (const row of rows) {
     const counterpart: DuplicateCounterpart = {
@@ -94,17 +94,29 @@ export function loadDatabaseComparisons(db: AppDatabase): {
       category: row.categoryName,
       paymentMethod: row.paymentMethodName,
     });
-    if (!exact.has(fingerprint)) exact.set(fingerprint, counterpart);
+    const same = exact.get(fingerprint);
+    if (same) same.push(counterpart);
+    else exact.set(fingerprint, [counterpart]);
     const probableKey = probableDuplicateKey({
       purchaseDate: row.purchaseDate,
       dueDate: row.dueDate,
       amountCents: row.amountCents,
       paymentMethod: row.paymentMethodName,
     });
-    if (!probable.has(probableKey)) probable.set(probableKey, counterpart);
+    const near = probable.get(probableKey);
+    if (near) near.push(counterpart);
+    else probable.set(probableKey, [counterpart]);
   }
 
   return { exact, probable };
+}
+
+/**
+ * Chave de repetição dentro do arquivo: duas operações iguais com identificadores
+ * diferentes no banco são lançamentos distintos, não linha repetida.
+ */
+export function fileDuplicateKey(fingerprint: string, bankId: string | null | undefined): string {
+  return `${fingerprint}|${bankId ?? ''}`;
 }
 
 export function fileComparable(
