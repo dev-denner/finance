@@ -335,6 +335,28 @@ describe('TransactionsImportPage - laco de previa', () => {
     expect(importButton().disabled).toBe(false);
   });
 
+  it('assistente: só avança com a conta de destino, e cada etapa aparece por vez', async () => {
+    await mountAndSelectFile();
+    await settle();
+    const button = (label: string) =>
+      [...container.querySelectorAll('button')].find((element) => element.textContent === label) as HTMLButtonElement;
+    const visible = (text: string) =>
+      [...container.querySelectorAll('h2')].some((title) => title.textContent === text && !title.closest('[hidden]'));
+
+    expect(visible('Mapeamento de colunas')).toBe(true);
+    expect(visible('Prévia e validação')).toBe(false);
+    expect(button('Avançar').disabled).toBe(true);
+
+    await selectOption(selectsByCard('Conta de destino do lote')[0], '1');
+    await settle();
+    await act(async () => button('Avançar').click());
+    expect(visible('Revisão de categorias')).toBe(true);
+    expect(visible('Mapeamento de colunas')).toBe(false);
+    await act(async () => button('Avançar').click());
+    expect(visible('Prévia e validação')).toBe(true);
+    expect(button('Avançar')).toBeUndefined();
+  });
+
   it('boleto agrupado mostra as contas do grupo e o total', async () => {
     const candidate = {
       key: 'file:2:bills:7+8',
