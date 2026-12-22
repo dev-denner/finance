@@ -16,6 +16,10 @@ describe('formulário de conta', () => {
     expect(accountInputFrom({ ...EMPTY_ACCOUNT_FORM, accountType: 'checking' })).toMatchObject({ lastDigits: null, closingDay: null, dueDay: null });
   });
 
+  it('não envia fechamento e vencimento quando o tipo deixa de ser cartão de crédito', () => {
+    expect(accountInputFrom({ ...EMPTY_ACCOUNT_FORM, accountType: 'checking', closingDay: '5', dueDay: '12' })).toMatchObject({ closingDay: null, dueDay: null });
+  });
+
   it('carrega a conta existente no formulário', () => {
     expect(accountFormFrom(card)).toEqual({ accountType: 'credit_card', institution: 'Nubank', holder: 'Denner', lastDigits: '0042', closingDay: '5', dueDay: '12' });
   });

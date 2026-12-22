@@ -37,13 +37,15 @@ const text = (value: string) => value.trim() || null;
 const day = (value: string) => (value.trim() ? Number(value) : null);
 
 export function accountInputFrom(form: AccountFormValue): AccountInput {
+  const isCard = form.accountType === 'credit_card';
   return {
     accountType: form.accountType,
     institution: text(form.institution),
     holder: text(form.holder),
     lastDigits: text(form.lastDigits),
-    closingDay: day(form.closingDay),
-    dueDay: day(form.dueDay),
+    // Os campos de dias ficam ocultos fora de cartão, mas guardam o valor digitado.
+    closingDay: isCard ? day(form.closingDay) : null,
+    dueDay: isCard ? day(form.dueDay) : null,
   };
 }
 
