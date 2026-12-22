@@ -1,6 +1,6 @@
 # Contas e fatura de cartão (Módulo 2, M2-01 e M2-09)
 
-Data: 2026-12-21. Estado: aguardando aprovação do usuário.
+Data: 2026-12-21. Estado: desenho aprovado em 2026-12-22; PR 1 implementado (branch `feat/accounts-types`); PRs 2 a 4 pendentes.
 
 ## Intenção
 

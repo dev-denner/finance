@@ -86,7 +86,7 @@ Testes novos: `bills-recurrence`, `bills-templates`, `bills-occurrences`, `bills
 
 ## 5. Backlog oficial (registrado em 2026-11-16)
 
-Estado: Módulo 1 com o plano concluído e pagamento parcial entregue (#20); Módulo 3 com as ressalvas R2–R7 resolvidas; Módulo 2 na fase 1; Módulo 4 não iniciado. Itens riscados ficam como histórico; ao concluir um item, risque-o aqui no mesmo PR.
+Estado: Módulo 1 com o plano concluído e pagamento parcial entregue (#20); Módulo 3 com as ressalvas R2–R7 resolvidas; Módulo 2 na fase 1, com o desenho de contas e fatura aprovado (`docs/superpowers/specs/2026-12-21-contas-e-fatura-design.md`) e o PR 1 entregue na branch `feat/accounts-types` (plano em `docs/superpowers/plans/2026-12-22-contas-pr1-tipos-e-titular.md`; PRs 2 a 4 ainda sem plano); Módulo 4 não iniciado. Itens riscados ficam como histórico; ao concluir um item, risque-o aqui no mesmo PR.
 
 ### Módulo 1 — Contas a pagar
 - ~~Pagamento parcial na tela~~ (#20, migração `0018`).
