@@ -17,7 +17,7 @@ O usuário quer ver cada conta e cada cartão separados, com saldo e fatura, e q
 
 - Limite, bandeira, cor e ícone da conta.
 - Juros, rotativo, fatura parcelada e multa.
-- Ler o PDF da fatura; perfil de arquivo do Nubank cartão (frente própria, depende de arquivo de exemplo do usuário).
+- Ler o PDF da fatura e perfis de arquivo de cartão: ficam no PR 4 (abaixo), depois dos PRs 1 a 3, e cada perfil depende de arquivo de exemplo do usuário.
 - Open Finance; várias moedas.
 - Anti-objetivo: mudar o que o saldo atual mostra ou quebrar compras, conciliação e contas a pagar, que apontam para `payment_methods`.
 
@@ -56,11 +56,22 @@ Tabela nova `card_statement_checks`: `payment_method_id`, `due_month` (`YYYY-MM`
 - Rotas: `GET /api/card-statements?paymentMethodId=&month=`, `PUT /api/card-statements/check` (grava o total do banco). Validação com Zod na rota.
 - Pagar a fatura: ação "pagar fatura" que cria a transferência conta → cartão (reaproveita `services/transfers.ts`); a importação de extrato sugere o par quando a saída parece pagamento do cartão (já existe a pista de `card_settlement` em `transfer-detection.ts`).
 
+### Importação por perfil de cartão (PR 4, depois dos PRs 1 a 3)
+
+Hoje o usuário monta uma planilha no layout aceito a partir do PDF ou do CSV do banco. A ideia é o sistema ler o arquivo do banco direto. Bancos do usuário: Nubank, Inter e BV (cartões dele e da esposa); CSV do Nubank e do Inter; PDF dos três.
+
+- **A conta marcada decide o perfil.** Tipo e instituição da conta (já no PR 1) escolhem o perfil de leitura ao importar: "Nubank, cartão de crédito" usa o perfil do cartão Nubank. Assim o CSV do cartão e o da conta corrente do mesmo banco não se confundem.
+- **A detecção só confirma.** O sistema olha o arquivo e, se ele não parecer do perfil da conta escolhida, avisa e pede confirmação antes de importar. Nunca troca o perfil sozinho.
+- **Ordem:** CSV do Nubank e do Inter primeiro; PDFs depois, um banco por vez (Nubank, Inter, BV), porque o layout do PDF muda sem aviso.
+- **Ganho com o PDF da fatura:** ele traz total, fechamento e vencimento. O total preenche o "total do banco" da conferência e confirma a premissa do `due_date` (ver riscos).
+- Cada perfil só começa com um arquivo real de exemplo do usuário, conferido na máquina dele e fora do repositório; os testes usam arquivos fictícios no mesmo formato. Reaproveitar o que já existe em `services/import/` (perfis de arquivo, mapeamento, prévia) e a leitura de PDF dos boletos, se servir. Sem dependência nova sem aprovação.
+
 ## Entrega em PRs (todos para a `develop`)
 
 1. Tipos, instituição, fechamento e vencimento: migração `0022` (com `npm run db:backup` antes), serviço, cadastro e testes.
 2. Fatura calculada, conferência (`card_statement_checks`) e a página `/faturas`.
 3. Pagamento da fatura como transferência e a sugestão na importação do extrato.
+4. Importação por perfil de cartão: CSV (Nubank, Inter), depois PDF (Nubank, Inter, BV), com conta marcada e detecção como confirmação. Pode virar vários PRs, um por perfil.
 
 ## Restrições e riscos
 
