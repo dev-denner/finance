@@ -15,12 +15,14 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Field } from '../components/ui/Field';
+import { AccountFieldsForm } from '../components/AccountFieldsForm';
 import { Modal } from '../components/ui/Modal';
 import { EmptyState, PageHeader } from '../components/ui/Page';
 import { useMeta } from '../context/MetaContext';
 import { useToast } from '../context/ToastContext';
 import { api, errorMessage } from '../lib/api';
 import { CATEGORY_PALETTE, categoryColorHex, formatBRL, formatDateBR } from '../lib/format';
+import { accountFormFrom, accountInputFrom, describeAccount, EMPTY_ACCOUNT_FORM, type AccountFormValue } from '../lib/account-form';
 import type { CategoryClassification, Lookup, PaymentBalanceHistory } from '../lib/types';
 
 type Kind = 'category' | 'payment';
@@ -92,15 +94,19 @@ export function LookupsPage() {
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState('');
   const [newClassification, setNewClassification] = useState<CategoryClassification | ''>('');
-  const [newBalanceType, setNewBalanceType] = useState<NonNullable<Lookup['balanceType']>>('unclassified');
+  const [newAccount, setNewAccount] = useState<AccountFormValue>(EMPTY_ACCOUNT_FORM);
+  const [editingAccount, setEditingAccount] = useState<{ id: number; name: string; account: AccountFormValue } | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<{
     id: number;
     name: string;
     color: string;
     classification: CategoryClassification | '';
-    balanceType: NonNullable<Lookup['balanceType']>;
   } | null>(null);
+  const holders = useMemo(
+    () => [...new Set((meta?.paymentMethods ?? []).map((item) => item.holder).filter((holder): holder is string => Boolean(holder)))].sort(),
+    [meta],
+  );
   const [savingRename, setSavingRename] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Lookup | null>(null);
   const [reassignTo, setReassignTo] = useState<number>(0);
@@ -113,7 +119,8 @@ export function LookupsPage() {
     setNewName('');
     setNewColor('');
     setNewClassification('');
-    setNewBalanceType('unclassified');
+    setNewAccount(EMPTY_ACCOUNT_FORM);
+    setEditingAccount(null);
     setDeleteTarget(null);
   }, [kind]);
 
@@ -136,18 +143,36 @@ export function LookupsPage() {
         name,
         kind === 'category' ? newColor || null : undefined,
         kind === 'category' ? newClassification || null : undefined,
-        kind === 'payment' ? newBalanceType : undefined,
+        undefined,
+        kind === 'payment' ? accountInputFrom(newAccount) : undefined,
       );
       setNewName('');
       setNewColor('');
       setNewClassification('');
-      setNewBalanceType('unclassified');
+      setNewAccount(EMPTY_ACCOUNT_FORM);
       await refresh();
       showToast(`${kind === 'category' ? 'Categoria' : 'Forma de pagamento'} criada.`);
     } catch (err) {
       showToast(errorMessage(err), 'error');
     } finally {
       setAdding(false);
+    }
+  };
+
+  const saveAccount = async () => {
+    if (!editingAccount) return;
+    const name = editingAccount.name.trim();
+    if (!name) return;
+    setSavingRename(true);
+    try {
+      await api.renameLookup(kind, editingAccount.id, name, undefined, undefined, undefined, accountInputFrom(editingAccount.account));
+      setEditingAccount(null);
+      await refresh();
+      showToast('Registro atualizado.');
+    } catch (err) {
+      showToast(errorMessage(err), 'error');
+    } finally {
+      setSavingRename(false);
     }
   };
 
@@ -163,7 +188,6 @@ export function LookupsPage() {
         name,
         kind === 'category' ? editing.color || null : undefined,
         kind === 'category' ? editing.classification || null : undefined,
-        kind === 'payment' ? editing.balanceType : undefined,
       );
       setEditing(null);
       await refresh();
@@ -369,7 +393,6 @@ export function LookupsPage() {
                                 Automática
                               </button>
                             )}
-                            {kind === 'payment' && <select className="select h-8 max-w-[150px] text-[12px]" value={editing.balanceType} onChange={(event) => setEditing({ ...editing, balanceType: event.target.value as NonNullable<Lookup['balanceType']> })} aria-label="Tipo de conta"><option value="credit">Crédito</option><option value="debit">Débito</option><option value="wallet">Carteira</option><option value="unclassified">Não classificada</option></select>}
                             <button
                               type="button"
                               className="icon-btn text-emerald-600"
@@ -421,6 +444,7 @@ export function LookupsPage() {
                                   </span>
                                 )}
                                 {kind === 'payment' && <span className="badge bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300">{{ credit: 'Crédito', debit: 'Débito', wallet: 'Carteira', unclassified: 'Não classificada' }[item.balanceType ?? 'unclassified']}</span>}
+                                {kind === 'payment' && describeAccount(item) && <p className="mt-1 text-[11px] text-ink-500">{describeAccount(item)}</p>}
                                 {kind === 'payment' && ['wallet', 'debit'].includes(item.balanceType ?? '') && <p className="mt-1 text-[11px] text-ink-500">Saldo calculado: {formatBRL(item.balanceCents ?? 0)}</p>}
                               </div>
                             </div>
@@ -448,13 +472,14 @@ export function LookupsPage() {
                             type="button"
                             className="icon-btn"
                             onClick={() =>
-                              setEditing({
-                                id: item.id,
-                                name: item.name,
-                                color: item.color ?? '',
-                                classification: item.classification ?? '',
-                                balanceType: item.balanceType ?? 'unclassified',
-                              })
+                              kind === 'payment'
+                                ? setEditingAccount({ id: item.id, name: item.name, account: accountFormFrom(item) })
+                                : setEditing({
+                                    id: item.id,
+                                    name: item.name,
+                                    color: item.color ?? '',
+                                    classification: item.classification ?? '',
+                                  })
                             }
                             aria-label={`Renomear ${item.name}`}
                             title="Renomear"
@@ -499,7 +524,7 @@ export function LookupsPage() {
                   maxLength={120}
                 />
               </Field>
-              {kind === 'payment' && <Field label="Tipo da conta ou carteira" hint="A classificação é explícita; o prefixo do nome não define o comportamento."><select className="select" value={newBalanceType} onChange={(event) => setNewBalanceType(event.target.value as NonNullable<Lookup['balanceType']>)}><option value="credit">Crédito</option><option value="debit">Débito</option><option value="wallet">Carteira com saldo</option><option value="unclassified">Não classificada</option></select></Field>}
+              {kind === 'payment' && <div className="mt-3"><AccountFieldsForm value={newAccount} onChange={setNewAccount} holders={holders} onUseName={setNewName} /></div>}
               {kind === 'category' && (
                 <>
                   <Field
@@ -578,6 +603,32 @@ export function LookupsPage() {
           </div>
         </div>
       </div>
+
+      {editingAccount && (
+        <Modal
+          title="Editar forma de pagamento"
+          size="md"
+          onClose={() => setEditingAccount(null)}
+          footer={
+            <>
+              <Button onClick={() => setEditingAccount(null)} disabled={savingRename}>Cancelar</Button>
+              <Button variant="primary" onClick={() => void saveAccount()} loading={savingRename} disabled={!editingAccount.name.trim()}>Salvar</Button>
+            </>
+          }
+        >
+          <div className="space-y-3">
+            <Field label="Nome">
+              <input className="input" value={editingAccount.name} maxLength={120} onChange={(event) => setEditingAccount({ ...editingAccount, name: event.target.value })} />
+            </Field>
+            <AccountFieldsForm
+              value={editingAccount.account}
+              onChange={(account) => setEditingAccount({ ...editingAccount, account })}
+              holders={holders}
+              onUseName={(name) => setEditingAccount({ ...editingAccount, name })}
+            />
+          </div>
+        </Modal>
+      )}
 
       {balanceHistory && (
         <Modal title={`Saldo: ${balanceHistory.account.name}`} description={`Histórico auditável · saldo calculado ${formatBRL(balanceHistory.balance.balanceCents)}`} size="md" onClose={() => setBalanceHistory(null)}>

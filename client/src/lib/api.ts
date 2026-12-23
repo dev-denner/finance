@@ -17,6 +17,7 @@ import type {
   BillTemplateInput,
   BillTemplateUpdate,
   PayBillInput,
+  AccountInput,
   CategoryClassification,
   CategoryDecisionsPayload,
   ColumnMapping,
@@ -265,10 +266,11 @@ export const api = {
     color?: string | null,
     classification?: CategoryClassification | null,
     balanceType?: 'credit' | 'debit' | 'wallet' | 'unclassified',
+    account?: AccountInput,
   ) =>
     request<Lookup>(kind === 'category' ? '/categories' : '/payment-methods', {
       method: 'POST',
-      body: JSON.stringify({ name, color, classification, balanceType }),
+      body: JSON.stringify({ name, color, classification, balanceType, ...account }),
     }),
 
   renameLookup: (
@@ -278,10 +280,11 @@ export const api = {
     color?: string | null,
     classification?: CategoryClassification | null,
     balanceType?: 'credit' | 'debit' | 'wallet' | 'unclassified',
+    account?: AccountInput,
   ) =>
     request<Lookup>(`${kind === 'category' ? '/categories' : '/payment-methods'}/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ name, color, classification, balanceType }),
+      body: JSON.stringify({ name, color, classification, balanceType, ...account }),
     }),
 
   deleteLookup: (kind: 'category' | 'payment', id: number, reassignTo?: number) =>

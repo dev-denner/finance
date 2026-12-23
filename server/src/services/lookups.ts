@@ -3,6 +3,7 @@ import type { AppDatabase } from '../db/client';
 import { categories, categoryImportAliases, paymentBalanceAdjustments, paymentMethods, purchaseItems, purchaseSettlements, purchases, transactions } from '../db/schema';
 import { badRequest, conflict, notFound } from '../lib/errors';
 import { displayName, normalizeName } from '../lib/normalize';
+import { resolveAccountFields, type AccountFields, type AccountInput, type AccountType } from './accounts';
 import { ensurePaymentChangeKeepsTransfers } from './transfers';
 
 export type Executor = Pick<AppDatabase, 'select' | 'insert' | 'update' | 'delete'>;
@@ -30,8 +31,26 @@ export interface LookupDto {
   classification: CategoryClassification | null;
   balanceType?: 'credit' | 'debit' | 'wallet' | 'unclassified';
   balanceCents?: number;
+  accountType?: AccountType;
+  institution?: string | null;
+  holder?: string | null;
+  lastDigits?: string | null;
+  closingDay?: number | null;
+  dueDay?: number | null;
   usageCount: number;
   createdAt: string;
+}
+
+function accountColumns(row: AccountFields) {
+  return {
+    balanceType: row.balanceType,
+    accountType: row.accountType,
+    institution: row.institution,
+    holder: row.holder,
+    lastDigits: row.lastDigits,
+    closingDay: row.closingDay,
+    dueDay: row.dueDay,
+  };
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -98,6 +117,12 @@ export function listLookups(db: AppDatabase, kind: LookupKind): LookupDto[] {
       color: sql<string | null>`null`,
       classification: sql<string | null>`null`,
       balanceType: paymentMethods.balanceType,
+      accountType: paymentMethods.accountType,
+      institution: paymentMethods.institution,
+      holder: paymentMethods.holder,
+      lastDigits: paymentMethods.lastDigits,
+      closingDay: paymentMethods.closingDay,
+      dueDay: paymentMethods.dueDay,
       balanceCents: sql<number>`coalesce((SELECT sum(amount_cents) FROM transactions WHERE transactions.payment_method_id = ${paymentMethods.id}), 0) + coalesce((SELECT sum(amount_cents) FROM payment_balance_adjustments WHERE payment_balance_adjustments.payment_method_id = ${paymentMethods.id} AND payment_balance_adjustments.reversed_at IS NULL), 0) - coalesce((SELECT sum(amount_cents) FROM purchase_settlements WHERE purchase_settlements.payment_method_id = ${paymentMethods.id} AND purchase_settlements.settlement_type = 'wallet' AND purchase_settlements.reversed_at IS NULL), 0)`,
       usageCount: sql<number>`count(distinct ${transactions.id}) + (SELECT count(*) FROM purchase_settlements WHERE purchase_settlements.payment_method_id = ${paymentMethods.id}) + (SELECT count(*) FROM payment_balance_adjustments WHERE payment_balance_adjustments.payment_method_id = ${paymentMethods.id})`,
       createdAt: paymentMethods.createdAt,
@@ -145,6 +170,7 @@ export function createLookup(
   color?: string | null,
   classification?: string | null,
   balanceType?: 'credit' | 'debit' | 'wallet' | 'unclassified',
+  account?: AccountInput,
 ): LookupDto {
   const name = displayName(rawName);
   if (!name) throw conflict('Informe um nome.');
@@ -164,19 +190,14 @@ export function createLookup(
   if (kind === 'category') {
     values.color = normalizedColor;
     values.classification = normalizedClassification;
-  } else values.balanceType = balanceType ?? 'unclassified';
+  } else Object.assign(values, accountColumns(resolveAccountFields(null, balanceType, account)));
 
-  const created = db.insert(table).values(values as never).returning().get() as {
-    color?: string | null;
-    classification?: string | null;
-    balanceType?: 'credit' | 'debit' | 'wallet' | 'unclassified';
-  };
+  const created = db.insert(table).values(values as never).returning().get();
 
   return {
     ...created,
     color: normalizedColor,
     classification: normalizedClassification,
-    ...(kind === 'payment' ? { balanceType: (created as { balanceType?: LookupDto['balanceType'] }).balanceType ?? balanceType ?? 'unclassified' } : {}),
     usageCount: 0,
   } as LookupDto;
 }
@@ -189,6 +210,7 @@ export function renameLookup(
   color?: string | null,
   classification?: string | null,
   balanceType?: 'credit' | 'debit' | 'wallet' | 'unclassified',
+  account?: AccountInput,
 ): LookupDto {
   const table = TABLES[kind];
   const name = displayName(rawName);
@@ -223,10 +245,10 @@ export function renameLookup(
     nextClassification = normalizeClassification(classification) ?? null;
     updateValues.classification = nextClassification;
   }
-  let nextBalanceType: LookupDto['balanceType'] = (current as { balanceType?: LookupDto['balanceType'] }).balanceType ?? 'unclassified';
-  if (kind === 'payment' && balanceType !== undefined) {
-    nextBalanceType = balanceType;
-    updateValues.balanceType = balanceType;
+  let nextAccount: ReturnType<typeof accountColumns> | null = null;
+  if (kind === 'payment') {
+    nextAccount = accountColumns(resolveAccountFields(current as AccountFields, balanceType, account));
+    Object.assign(updateValues, nextAccount);
   }
 
   db.update(table)
@@ -248,7 +270,7 @@ export function renameLookup(
     normalizedName: normalized,
     color: kind === 'category' ? nextColor : null,
     classification: kind === 'category' ? nextClassification : null,
-    ...(kind === 'payment' ? { balanceType: nextBalanceType } : {}),
+    ...(nextAccount ?? {}),
     usageCount: usage?.value ?? 0,
   } as LookupDto;
 }

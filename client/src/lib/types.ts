@@ -5,6 +5,17 @@ export type CategoryClassification =
   | 'card_settlement'
   | 'mixed';
 
+export type AccountType = 'checking' | 'savings' | 'credit_card' | 'benefit_card' | 'cash' | 'unclassified';
+
+export interface AccountInput {
+  accountType?: AccountType;
+  institution?: string | null;
+  holder?: string | null;
+  lastDigits?: string | null;
+  closingDay?: number | null;
+  dueDay?: number | null;
+}
+
 export interface Lookup {
   id: number;
   name: string;
@@ -13,6 +24,12 @@ export interface Lookup {
   classification: CategoryClassification | null;
   balanceType?: 'credit' | 'debit' | 'wallet' | 'unclassified';
   balanceCents?: number;
+  accountType?: AccountType;
+  institution?: string | null;
+  holder?: string | null;
+  lastDigits?: string | null;
+  closingDay?: number | null;
+  dueDay?: number | null;
   usageCount: number;
   createdAt: string;
 }

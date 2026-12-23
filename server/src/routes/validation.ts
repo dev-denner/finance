@@ -94,6 +94,12 @@ export const lookupWriteSchema = z.object({
     .nullable()
     .optional(),
   balanceType: z.enum(['credit', 'debit', 'wallet', 'unclassified']).optional(),
+  accountType: z.enum(['checking', 'savings', 'credit_card', 'benefit_card', 'cash', 'unclassified']).optional(),
+  institution: z.string().max(80).nullable().optional(),
+  holder: z.string().max(80).nullable().optional(),
+  lastDigits: z.string().nullable().optional(),
+  closingDay: z.number().int().min(1).max(31).nullable().optional(),
+  dueDay: z.number().int().min(1).max(31).nullable().optional(),
 });
 
 export const transferLinkSchema = z.object({
